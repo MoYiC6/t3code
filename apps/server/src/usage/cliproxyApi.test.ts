@@ -484,54 +484,6 @@ describe("CLIProxyAPI built-in management API", () => {
     }),
   );
 
-  it.effect("reads an xAI account as Grok with Grok CLI headers", () =>
-    Effect.gen(function* () {
-      const test = fixture({
-        accounts: [{ id: "xai.json", auth_index: "x", provider: "xai", email: "x@example.com" }],
-        upstream: () => ({
-          status: 200,
-          body: {
-            config: {
-              creditUsagePercent: 40,
-              currentPeriod: { type: "USAGE_PERIOD_TYPE_WEEKLY", end: "2099-01-01T00:00:00Z" },
-            },
-          },
-        }),
-      });
-      const {
-        accounts: [account],
-      } = yield* (yield* test.api).readAccounts(config);
-      expect(account).toMatchObject({ driver: "grok", email: "x@example.com" });
-      expect(account?.usageLimits.windows).toMatchObject([
-        { id: "subscription", kind: "weekly", usedPercent: 40 },
-      ]);
-      const call = test.requests.find((request) => request.body?.url)?.body;
-      expect(call?.method).toBe("GET");
-      expect(call?.url).toBe("https://cli-chat-proxy.grok.com/v1/billing?format=credits");
-      expect(call?.header).toMatchObject({
-        "x-xai-token-auth": "xai-grok-cli",
-        "x-grok-client-version": expect.any(String),
-        "User-Agent": expect.stringMatching(/^grok-cli\//),
-      });
-    }),
-  );
-
-  it.effect.each([
-    { name: "a refused xAI call", provider: "xai", status: 403, body: { error: "denied" } },
-    { name: "a malformed xAI answer", provider: "xai", status: 200, body: { config: "x" } },
-  ])("reports $name as unreadable", ({ provider, status, body }) =>
-    Effect.gen(function* () {
-      const test = fixture({
-        accounts: [{ id: `${provider}.json`, auth_index: "a", provider }],
-        upstream: () => ({ status, body }),
-      });
-      const {
-        accounts: [account],
-      } = yield* (yield* test.api).readAccounts(config);
-      expect(account?.usageLimits.unavailable?.reason).toBe("probeFailed");
-    }),
-  );
-
   it.effect("skips accounts of providers the hub table does not know", () =>
     Effect.gen(function* () {
       const test = fixture({

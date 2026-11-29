@@ -26,18 +26,7 @@ import { materializeReplayTranscriptRuntimeInstructions } from "./ReplayRuntimeI
 // Each driver's fixtures run from its own <Provider>ReplayFixtures.integration.test.ts,
 // so a focused run loads one adapter. A fixture for a driver missing here would
 // silently never run, so loading this module fails instead.
-const DRIVERS_WITH_REPLAY_FIXTURE_FILES = new Set([
-  "acpRegistry",
-  "claudeAgent",
-  "codex",
-  "cursor",
-  "fx",
-  "grok",
-  "kiro",
-  "muse",
-  "opencode",
-  "pi",
-]);
+const DRIVERS_WITH_REPLAY_FIXTURE_FILES = new Set(["acpRegistry", "claudeAgent", "codex", "pi"]);
 for (const fixture of ORCHESTRATOR_REPLAY_FIXTURES) {
   for (const provider of fixture.providers) {
     if (!DRIVERS_WITH_REPLAY_FIXTURE_FILES.has(provider.driver)) {

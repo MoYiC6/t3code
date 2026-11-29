@@ -116,7 +116,6 @@ overrides:
   expo-audio: 58.0.12
   expo-network: 58.0.5
   "@clerk/expo-native-components": 0.4.8
-  "@cursor/sdk": 1.5.2
   expo-sharing: 58.0.23
   expo-widgets: 58.0.29
   "@ff-labs/fff-node": 0.11.0
@@ -191,12 +190,6 @@ overrides:
   "@tailwindcss/vite": "catalog:"
   "@types/node": "catalog:"
   effect: "catalog:"
-  # OpenCode 2's protocol and schema packages hard-pin an exact Effect version as a
-  # dependency, and their schemas fail to decode under a second Effect copy.
-  # The `effect` override above already collapses them; these name the edge so it
-  # stays pinned on its own.
-  "@opencode/protocol>effect": "catalog:"
-  "@opencode/schema>effect": "catalog:"
   node-abi: 4.33.0
   # react-native-worklets peers on any version, so a fresh resolve takes the newest
   # one; React Native's CLI plugin wants exactly its own. Move with react-native.
@@ -279,7 +272,6 @@ patchedDependencies:
   # before that frame is drawn, instead of a frame later.
   expo-modules-core@58.1.0: patches/expo-modules-core@58.1.0.patch
   # Observe the owned host exit independently of descendants retaining its stdio.
-  "@muse-code/sdk@1.4.6": patches/@muse-code__sdk@1.4.6.patch
   app-builder-lib@26.16.1: patches/app-builder-lib@26.16.1.patch
   # The spawner takes an injected spawn function (and uses it for taskkill) so Windows launches
   # can run on worker threads: apps/server/src/process/SpawnWorker.ts.
@@ -289,7 +281,6 @@ patchedDependencies:
   electron-updater@6.8.9: patches/electron-updater@6.8.9.patch
   # Local agents expose agent.resume() (the protocol's ResumeAction), report startup progress,
   # offer background shells to the host, and refresh a cached model list on a miss.
-  "@cursor/sdk@1.5.2": patches/@cursor__sdk@1.5.2.patch
   # A failed Artifacts.cached effect hangs every later caller: https://github.com/alchemy-run/alchemy/issues/2981
   alchemy@2.0.0-beta.85: patches/alchemy@2.0.0-beta.85.patch
   # Android: a marker orient other than "auto" or a number (auto-start-reverse) no longer throws.
@@ -335,12 +326,6 @@ permissions:
   expo-sqlite:
     skills: false
 
-# @cursor/sdk finds its platform package (sandbox helper, rg, tree-sitter) by
-# walking up from the entry script for node_modules/@cursor/sdk-<platform>-<arch>.
-# pnpm keeps optional deps inside the virtual store, so hoist it to the root.
-publicHoistPattern:
-  - "@cursor/sdk-*"
-
 minimumReleaseAgeExclude:
   - "@legendapp/list@3.9.0"
   - "@effect/tsgo-darwin-arm64@0.67.1"
@@ -354,12 +339,6 @@ minimumReleaseAgeExclude:
   - "@anthropic-ai/claude-agent-sdk@0.3.321"
   - "@pierre/diffs@1.7.0-beta.4"
   - "@pierre/highlights@0.5.0"
-  - "@cursor/sdk-darwin-arm64@1.5.2"
-  - "@cursor/sdk-darwin-x64@1.5.2"
-  - "@cursor/sdk-linux-arm64@1.5.2"
-  - "@cursor/sdk-linux-x64@1.5.2"
-  - "@cursor/sdk-win32-x64@1.5.2"
-  - "@cursor/sdk@1.5.2"
   - "@effect/atom-react@4.1.6"
   - "@effect/graphql-generator@4.1.6"
   - "@effect/openapi-generator@4.1.6"

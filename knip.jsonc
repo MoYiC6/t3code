@@ -19,8 +19,6 @@
     },
     // Pi-only build (#1): these drivers are no longer registered; their packages go in Phase 3.
     "packages/provider-acp-registry": { "ignoreIssues": { "src/server.ts": ["exports"] } },
-    "packages/provider-fx": { "ignoreIssues": { "src/server.ts": ["exports"] } },
-    "packages/provider-kiro": { "ignoreIssues": { "src/server.ts": ["exports"] } },
     "evals": {
       // The grader loads these answers by path, as the server loads a definitions file.
       "entry": ["workflow-authoring/fixtures/*.ts"],

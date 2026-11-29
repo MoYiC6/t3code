@@ -93,23 +93,6 @@ describe("scan cache round trip", () => {
         ],
       ],
     ]);
-    original.set("/grok.jsonl", {
-      size: 40,
-      malformedRecords: [1, 2],
-      mtimeMs: 300,
-      provider: "grok",
-      records: [
-        record({
-          provider: "grok",
-          model: "grok-4.5-build",
-          modelCalls: 8,
-          dedupeKey: "s:p:grok-4.5-build",
-        }),
-        record({ provider: "grok", model: "<synthetic>", dedupeKey: "s:p:<synthetic>" }),
-      ],
-      tailRecords: [record({ provider: "grok", model: "<synthetic>", dedupeKey: null })],
-      position: position({ resumeOffset: 30, guardLength: 30, guardHash: 123 }),
-    });
     const state = initialCodexScanState();
     for (const line of [
       { type: "session_meta", payload: { id: "session-c", model_provider: "openai" } },
@@ -169,7 +152,7 @@ describe("scan cache round trip", () => {
     });
     const restored = decodeScanCache(parse(makeScanCacheWriter()(cached, {})), TEST_FORMAT_MAP);
 
-    expect(restored.size).toBe(4);
+    expect(restored.size).toBe(3);
     expect(restored).toEqual(original);
     const encoded = parse(makeScanCacheWriter()(original, {}));
     const { mt: _dates, ...undated } = encoded.files["/codex.jsonl"]!;
@@ -353,29 +336,6 @@ describe("scan cache round trip", () => {
       position: { resumeOffset: 0, guardLength: 0, guardHash: 0, state: null },
     });
   });
-
-  it.each(["s:p:grok-4.5", "s:p:1786000000000:grok-4.5"])(
-    "re-parses v16 Grok transcripts with key %s",
-    (dedupeKey) => {
-      const original = cacheWith([
-        ["/grok/updates.jsonl", 100, [record({ provider: "grok", model: "grok-4.5", dedupeKey })]],
-      ]);
-      original.set("/grok/updates.jsonl", {
-        ...original.get("/grok/updates.jsonl")!,
-        provider: "grok",
-      });
-      const encoded = parse(makeScanCacheWriter()(original, {}));
-      const restored = decodeScanCache({ ...encoded, version: 16 }, TEST_FORMAT_MAP);
-      expect(restored.get("/grok/updates.jsonl")).toEqual({
-        ...original.get("/grok/updates.jsonl"),
-        size: -1,
-        position: { resumeOffset: 0, guardLength: 0, guardHash: 0, state: null },
-        records: [
-          record({ provider: "grok", model: "grok-4.5", dedupeKey: "s:p:1786000000000:grok-4.5" }),
-        ],
-      });
-    },
-  );
 
   it("rewrites only changed entries and still restores the whole cache", () => {
     const write = makeScanCacheWriter();

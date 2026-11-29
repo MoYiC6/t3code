@@ -22,7 +22,6 @@ import {
 } from "@t3tools/contracts";
 import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
-import * as Predicate from "effect/Predicate";
 
 import type {
   OrchestratorV2ScenarioResult,
@@ -58,52 +57,13 @@ export const SUBAGENT_V2_APPROVAL_PROMPT =
   "Do not run any commands yourself. Spawn one subagent whose only task is to run this exact shell command: printf 'subagent approval fixture' > subagent-approval.txt and then reply with exactly: Written. Wait for it to finish, then reply with exactly what it said.";
 export const SUBAGENT_V2_NESTED_APPROVAL_PROMPT =
   "Do not run any commands yourself. Spawn one subagent and tell it not to run any commands itself but to spawn its own subagent, whose only task is to run this exact shell command: printf 'nested approval fixture' > nested-approval.txt and then reply with exactly: Written. Each agent waits for its child and replies with exactly what the child said. Wait for your subagent, then reply with exactly what it said.";
-export const OPENCODE_SUBAGENT_PROMPT =
-  "Use the task tool exactly once. Delegate to the general subagent with this prompt: Respond exactly CHILD_OK. After the task completes, respond exactly PARENT_OK.";
-export const OPENCODE_BACKGROUND_WAKE_PROMPT =
-  "Use the task tool once with background set to true to delegate to the general subagent with the prompt: Respond exactly CHILD_OK. As soon as it is launched, reply exactly PARENT_OK and end your turn without waiting for it.";
 export const SUBAGENT_CONTINUE_PROMPT =
   "Spawn one subagent and have it reply exactly: initial subagent response";
 export const SUBAGENT_CONTINUE_PARENT_PROMPT =
   "Have the same subagent you spawned earlier reply exactly: continued subagent response";
 export const SUBAGENT_CONTINUE_CHILD_PROMPT = "Reply exactly: continued subagent response";
-export const OPENCODE2_SIMPLE_PROMPT =
-  "Think carefully step by step about whether 391 is prime, showing your reasoning, then answer in one short sentence.";
-export const OPENCODE2_TOOL_CALL_PROMPT =
-  "Use the read tool to read hello.txt, then run the shell command `echo TOOL_OK` with the bash tool, then reply DONE.";
-export const OPENCODE2_INTERRUPT_PROMPT =
-  "Run the shell command `sleep 60 && echo LATE` with the bash tool, then reply DONE.";
-export const OPENCODE2_PERMISSION_PROMPT =
-  "Run the shell command `echo FIRST` with the bash tool. After it completes, run `echo SECOND` with the bash tool. Then reply with what happened.";
-export const OPENCODE2_STEER_PROMPT =
-  "Run the shell command `sleep 12 && echo A` with the bash tool, then reply DONE_A.";
-export const OPENCODE2_STEER_TEXT = "Also mention the word STEERED in your final reply.";
-export const OPENCODE2_QUEUED_PROMPT = "Reply exactly QUEUED_B.";
-export const OPENCODE2_CANCELLED_PROMPT = "Reply exactly QUEUED_C.";
-export const OPENCODE2_REVERT_FIRST_PROMPT =
-  "Create a file named reverted.txt containing the word ALPHA using the write tool, then reply DONE.";
-export const OPENCODE2_REVERT_SECOND_PROMPT =
-  "Overwrite reverted.txt so it contains the word BETA using the write tool, then reply DONE.";
-export const OPENCODE2_QUESTION_PROMPT =
-  "Before doing anything, use the question tool to ask me which color I prefer, offering the options red and blue. After I answer, reply with only the chosen color.";
-export const OPENCODE2_SUBAGENT_PROMPT =
-  "Use the subagent tool to delegate to the explore subagent with the prompt: 'List the files in the current directory and report their names.' Wait for it, then summarize its answer in one line.";
-export const OPENCODE2_NESTED_BACKGROUND_PROMPT =
-  "Use the subagent tool (foreground, do not set background) to delegate to the general subagent with this exact prompt: 'Use the subagent tool with background set to true to delegate to the general subagent with the prompt: Run the shell command `sleep 25` with the shell tool, then reply exactly GRANDCHILD_OK. As soon as it is launched, reply exactly MIDDLE_OK and end your turn without waiting for it.' Wait for that subagent to return, then reply exactly ROOT_OK.";
-export const OPENCODE2_BACKGROUND_PROMPT =
-  "Use the subagent tool with background enabled to delegate to the general subagent with the prompt: 'Run the shell command `sleep 20` with the bash tool and then reply exactly CHILD_OK.' As soon as it is launched, reply exactly PARENT_OK and end your turn without waiting for it.";
-export const OPENCODE2_COMPACTION_FIRST_PROMPT = "Remember the codeword PAPAYA. Reply OK.";
-export const OPENCODE2_COMPACTION_RECALL_PROMPT = "What was the codeword? One word.";
-export const OPENCODE2_RESTART_PROMPT =
-  "Run the shell command `sleep 25 && echo RESUMED` with the bash tool, then reply with its output.";
-export const OPENCODE2_RESTART_RECALL_PROMPT =
-  "What did I last ask you to run? Answer in one short sentence.";
-export const OPENCODE2_COMMAND_PROMPT = "/hello WORLD";
-export const OPENCODE2_SKILL_PROMPT = "Use $greet to say hi in three words.";
 export const TURN_INTERRUPT_PROMPT =
   "Do not answer immediately. First run the local shell command `sleep 30`, then respond with exactly: interrupt fixture should not finish naturally.";
-export const FX_SUBAGENT_STOP_PROMPT =
-  "Use exactly one subagent to create a file named stopped.txt containing STOP. Do not create the file yourself. Wait for the subagent, then reply DONE.";
 export const TURN_INTERRUPT_MID_TOOL_PROMPT =
   "Run this exact local command: `node -e \"console.log('interrupt fixture tool started'); setTimeout(() => {}, 30000)\"`. Do not answer until it completes, then respond exactly: interrupt fixture should not finish naturally.";
 const COMMAND_OUTPUT_STREAMING_COMMAND =
@@ -170,8 +130,6 @@ export const PROPOSED_PLAN_PROMPT =
   "Create a short implementation plan for adding deterministic replay fixtures. Do not ask questions. Present the final plan in a proposed plan block.";
 export const WEB_SEARCH_PROMPT =
   "Search the web for FIFA World Cup ticket pricing, then answer exactly: web search fixture complete";
-export const SKILL_INVOCATION_PROMPT = "$review README.md";
-export const SKILL_INVOCATION_CURSOR_MESSAGE = "/review README.md";
 
 export type OrchestratorFixtureInputStep =
   | {
@@ -331,43 +289,9 @@ export const CLAUDE_MODEL_SELECTION = {
   model: "claude-sonnet-4-6",
 } satisfies ModelSelection;
 
-export const CURSOR_MODEL_SELECTION = {
-  instanceId: ProviderInstanceId.make("cursor"),
-  model: "composer-2.5",
-} satisfies ModelSelection;
-
-export const MUSE_MODEL_SELECTION = {
-  instanceId: ProviderInstanceId.make("muse"),
-  model: "muse-spark-1.3-contributor",
-} satisfies ModelSelection;
-
 export const GROK_MODEL_SELECTION = {
   instanceId: ProviderInstanceId.make("grok"),
   model: "grok-build",
-} satisfies ModelSelection;
-
-/** fx fixtures run on fx's Default; the replay adapter has no probed model, so it writes none. */
-export const FX_MODEL_SELECTION = {
-  instanceId: ProviderInstanceId.make("fx"),
-  model: "default",
-} satisfies ModelSelection;
-
-/** Kiro's cheapest listed model, so recordings stay cheap and do not depend on "auto" routing. */
-export const KIRO_MODEL_SELECTION = {
-  instanceId: ProviderInstanceId.make("kiro"),
-  model: "claude-haiku-4.5",
-} satisfies ModelSelection;
-
-export const OPENCODE_MODEL_SELECTION = {
-  instanceId: ProviderInstanceId.make("opencode"),
-  model: "openai/gpt-5.4-mini",
-  options: [{ id: "agent", value: "build" }],
-} satisfies ModelSelection;
-
-export const OPENCODE2_MODEL_SELECTION = {
-  instanceId: ProviderInstanceId.make("opencode"),
-  model: "opencode/space-bunny-free",
-  options: [{ id: "variant", value: "high" }],
 } satisfies ModelSelection;
 
 export const PI_MODEL_SELECTION = {
@@ -984,11 +908,6 @@ export function materializeFixtureInput(input: {
         forkThreadId === undefined ? [ids.threadId] : [ids.threadId, forkThreadId],
     };
   });
-}
-
-/** Reads `key` from a recorded frame or payload of unknown shape. */
-export function field(value: unknown, key: string): unknown {
-  return Predicate.hasProperty(value, key) ? value[key] : undefined;
 }
 
 export function projectionFor(
