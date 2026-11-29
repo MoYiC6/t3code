@@ -10,6 +10,7 @@ import {
   type AgentSessionRuntime,
   type CreateAgentSessionRuntimeFactory,
   type ExtensionUIContext,
+  type InlineExtension,
   type ProjectTrustContext,
   createAgentSessionFromServices,
   createAgentSessionRuntime,
@@ -35,6 +36,7 @@ import {
 type PiRecord = Record<string, unknown>;
 
 interface PiInternals {
+  readonly builtInExtensions: InlineExtension[];
   readonly configureHttpDispatcher: (idleTimeoutMs?: number) => void;
   readonly applyHttpProxySettings: (httpProxy: string | undefined) => void;
   readonly killTrackedDetachedChildren: () => void;
@@ -69,17 +71,21 @@ async function loadPiInternals(): Promise<PiInternals> {
     NodeURL.fileURLToPath(import.meta.resolve("@earendil-works/pi-coding-agent")),
   );
   const load = (file: string) => import(NodeURL.pathToFileURL(NodePath.join(dist, file)).href);
-  const [http, shell, main, trust, paths, jsonEvent, theme, config] = await Promise.all([
-    load("core/http-dispatcher.js"),
-    load("utils/shell.js"),
-    load("main.js"),
-    load("core/project-trust.js"),
-    load("utils/paths.js"),
-    load("modes/json-event.js"),
-    load("modes/interactive/theme/theme.js"),
-    load("config.js"),
-  ]);
+  const [http, shell, main, trust, paths, jsonEvent, theme, config, extensions] = await Promise.all(
+    [
+      load("core/http-dispatcher.js"),
+      load("utils/shell.js"),
+      load("main.js"),
+      load("core/project-trust.js"),
+      load("utils/paths.js"),
+      load("modes/json-event.js"),
+      load("modes/interactive/theme/theme.js"),
+      load("config.js"),
+      load("extensions/index.js"),
+    ],
+  );
   return {
+    builtInExtensions: extensions.builtInExtensions,
     configureHttpDispatcher: http.configureHttpDispatcher,
     applyHttpProxySettings: http.applyHttpProxySettings,
     killTrackedDetachedChildren: shell.killTrackedDetachedChildren,
@@ -213,6 +219,7 @@ async function createPiRuntime(
         noContextFiles: parsed.noContextFiles,
         systemPrompt: parsed.systemPrompt,
         appendSystemPrompt: parsed.appendSystemPrompt,
+        extensionFactories: [...internals.builtInExtensions],
       }),
     });
     const { settingsManager, modelRuntime, resourceLoader } = services;
