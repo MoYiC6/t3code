@@ -24,13 +24,14 @@ inspecting or seeding SQLite. Stop the test server before direct fixture writes.
 ## Drive agent turns for free
 
 Do not spend a paid model to see a turn render. `vp run dev` registers the
-`Replay (dev)` provider, which replays recorded turns with simulated streaming
-through the real adapter and orchestration. Its models are scenarios:
-`showcase` covers thinking, a plan, tool calls, an approval, and markdown.
+`Replay (dev)` provider, a Pi instance whose model streams scripted turns
+through the real adapter and orchestration without touching the workspace. Its
+models are scenarios: `t3-replay/showcase` covers thinking, tool calls, an
+approval, and markdown.
 Press `Ctrl+Alt+Shift+R` for a picker (GNOME takes that key for screen
 recording), call `window.t3dev.replay("showcase")`
 with `preview_evaluate`, or run
-`node apps/server/src/bin.ts thread start --base-dir .t3 --provider devReplay --model showcase <project> "go"`.
+`node apps/server/src/bin.ts thread start --base-dir .t3 --provider devReplay --model t3-replay/showcase <project> "go"`.
 When the test needs real provider behavior, use that provider's cheapest
 model, such as Haiku for Claude or Luna for Codex.
 

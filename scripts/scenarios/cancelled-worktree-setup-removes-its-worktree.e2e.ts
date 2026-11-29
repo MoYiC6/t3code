@@ -67,7 +67,7 @@ test(
           "--provider",
           "devReplay",
           "--model",
-          "showcase",
+          "t3-replay/showcase",
           "--json",
           "--base-dir",
           T3_HOME,

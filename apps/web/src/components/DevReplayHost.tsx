@@ -19,8 +19,10 @@ import { Button } from "./ui/button";
 import { Dialog, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from "./ui/dialog";
 import { toastManager } from "./ui/toast";
 
-// Dev servers register this free ACP agent; see ProviderInstanceRegistryHydration.ts.
+// Dev servers register this free Pi instance; see ProviderInstanceRegistryHydration.ts.
 const DEV_REPLAY_INSTANCE_ID = ProviderInstanceId.make("devReplay");
+// Its scenarios are the models of the replay provider; Pi also lists its own default model.
+const REPLAY_MODEL_PREFIX = "t3-replay/";
 
 /**
  * Starts free replay threads on the primary environment in dev builds. Ctrl+Alt+Shift+R
@@ -40,21 +42,28 @@ export function DevReplayHost() {
   const replayProvider = providers.find(
     (provider) => provider.instanceId === DEV_REPLAY_INSTANCE_ID && provider.enabled,
   );
-  const scenarios = replayProvider?.models ?? [];
+  const scenarios = (replayProvider?.models ?? []).filter((model) =>
+    model.slug.startsWith(REPLAY_MODEL_PREFIX),
+  );
   const environmentProjects = projects.filter((project) => project.environmentId === environmentId);
   const project =
     environmentProjects.find((candidate) => candidate.id === routeThread?.projectId) ??
     environmentProjects[0];
 
   const replay = async (scenario?: string): Promise<ThreadId> => {
-    const model = scenario ?? scenarios[0]?.slug;
+    const model =
+      scenario === undefined
+        ? scenarios[0]?.slug
+        : scenario.startsWith(REPLAY_MODEL_PREFIX)
+          ? scenario
+          : `${REPLAY_MODEL_PREFIX}${scenario}`;
     if (environmentId === null || project === undefined || model === undefined) {
       throw new Error(
         gt("Replay needs a dev server with a project and the Replay (dev) provider."),
       );
     }
     if (!scenarios.some((candidate) => candidate.slug === model)) {
-      throw new Error(gt('Unknown replay scenario "{model}".', { model }));
+      throw new Error(gt('Unknown replay scenario "{model}".', { model: scenario ?? model }));
     }
     const threadId = newThreadId();
     const modelSelection = { instanceId: DEV_REPLAY_INSTANCE_ID, model };
@@ -92,7 +101,9 @@ export function DevReplayHost() {
   };
 
   const replayFromConsole = useEffectEvent(replay);
-  const listScenarios = useEffectEvent(() => scenarios.map((scenario) => scenario.slug));
+  const listScenarios = useEffectEvent(() =>
+    scenarios.map((scenario) => scenario.slug.slice(REPLAY_MODEL_PREFIX.length)),
+  );
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- exposes the console API on window and listens for the hidden window hotkey
   useEffect(() => {

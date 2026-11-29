@@ -86,8 +86,11 @@ const decodeMetrics = decodeJson(ClientMetrics);
 const decodeFloors = decodeJson(Floors);
 const encodeFloors = Schema.encodeEffect(fromJsonStringPretty(Floors));
 
-/** The harness's own replay agent, so an older checkout still plays the bench recordings. */
-const REPLAY_AGENT = new URL("../../../apps/server/scripts/dev-replay-agent.ts", import.meta.url);
+/** The harness's own replay extension, so an older checkout still plays the bench scenarios. */
+const REPLAY_EXTENSION = new URL(
+  "../../../apps/server/scripts/dev-replay-pi-extension.ts",
+  import.meta.url,
+);
 const VIEWPORT = { width: 1512, height: 900 };
 /** How long a switch is watched: probes read the frames and long frames in this window. */
 const SETTLE_MS = 1_600;
@@ -191,6 +194,17 @@ const startSeededApp = Effect.fn("clientMetrics.startSeededApp")(function* (
   const settingsFile = path.join(baseDir, "userdata/settings.json");
   const settings = yield* fs.readFileString(settingsFile).pipe(Effect.flatMap(decodeSettings));
   const providerInstances = yield* decodeObject(settings.providerInstances);
+  // Its own Pi config directory loads the replay extension and keeps the user's ~/.pi out.
+  const replayAgentDir = path.join(baseDir, "dev-replay-pi");
+  yield* fs.makeDirectory(replayAgentDir, { recursive: true });
+  yield* fs.writeFileString(
+    path.join(replayAgentDir, "settings.json"),
+    encodeJson({
+      extensions: [yield* path.fromFileUrl(REPLAY_EXTENSION)],
+      defaultProvider: "t3-replay",
+      defaultModel: "showcase",
+    }),
+  );
   yield* fs.writeFileString(
     settingsFile,
     encodeJson({
@@ -199,12 +213,11 @@ const startSeededApp = Effect.fn("clientMetrics.startSeededApp")(function* (
         ...providerInstances,
         devReplay: {
           displayName: "Replay (dev)",
-          driver: "acpRegistry",
-          config: {
-            source: "local",
-            commandPath: node,
-            commandArgs: [yield* path.fromFileUrl(REPLAY_AGENT)],
-          },
+          driver: "pi",
+          environment: [
+            { name: "PI_CODING_AGENT_DIR", value: replayAgentDir, sensitive: false },
+            { name: "PI_OFFLINE", value: "1", sensitive: false },
+          ],
         },
       },
     }),
@@ -347,7 +360,7 @@ const startSeededApp = Effect.fn("clientMetrics.startSeededApp")(function* (
         "--provider",
         "devReplay",
         "--model",
-        model,
+        `t3-replay/${model}`,
         "--wait",
         "--json",
       ],
@@ -389,7 +402,7 @@ const startSeededApp = Effect.fn("clientMetrics.startSeededApp")(function* (
     "--provider",
     "devReplay",
     "--model",
-    "bench-stream",
+    "t3-replay/bench-stream",
     "--json",
   ]).pipe(Effect.flatMap(({ stdout }) => threadIdOf(stdout)));
   const threads = Object.fromEntries([...ids, ["working", working]]) as Record<ThreadName, string>;

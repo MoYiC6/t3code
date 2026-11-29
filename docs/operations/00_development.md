@@ -47,7 +47,7 @@ With `origin` on the mirror, use `src` instead of `gh`. PRs into `main` still me
 
 ### Replay provider
 
-`vp run dev` registers `Replay (dev)` ([dev-replay-agent.ts](../../apps/server/scripts/dev-replay-agent.ts)), a local ACP agent that streams recorded transcripts without calling a paid model. Add scenarios under `SCENARIOS` pointing at a generic ACP fixture (`registry_transcript.ndjson`) or a file in `apps/server/scripts/dev-replay`.
+`vp run dev` registers `Replay (dev)`, a Pi instance whose model streams scripted turns without calling a paid model. Its own Pi config directory (`<state dir>/dev-replay-pi`) loads [dev-replay-pi-extension.ts](../../apps/server/scripts/dev-replay-pi-extension.ts), which registers the `t3-replay` provider; each scenario is a model such as `t3-replay/showcase`. The extension replaces `read`, `bash`, `edit`, and `write` with tools that return the scripted results, so a replay never touches the workspace. Add scenarios under `SCENARIOS`.
 
 ### Reusable dev credential
 

@@ -21,7 +21,7 @@ test(
           "--provider",
           "devReplay",
           "--model",
-          "question",
+          "t3-replay/question",
           "--wait",
           "--json",
         ],

@@ -207,7 +207,12 @@ export function makeState(home: string, env: NodeJS.ProcessEnv = {}) {
     const turn = (args: ReadonlyArray<string>) =>
       cli(["thread", ...args, "--wait", "--json"], [0, 2]);
     const [first = "Start", ...rest] = input.messages;
-    const replay = ["--provider", "devReplay", "--model", input.model ?? "multi-turn"];
+    const replay = [
+      "--provider",
+      "devReplay",
+      "--model",
+      `t3-replay/${input.model ?? "multi-turn"}`,
+    ];
     const started = yield* turn(["start", input.project, first, "--title", input.title, ...replay]);
     const { threadId } = yield* decodeLaunched(started.stdout);
     for (const message of rest) yield* turn(["send", threadId, message]);

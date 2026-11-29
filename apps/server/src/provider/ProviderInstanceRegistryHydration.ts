@@ -17,6 +17,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import type * as SqlClient from "effect/sql/SqlClient";
 import * as Path from "effect/Path";
+import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
 import * as ManagedProviders from "../policy/managedProviders.ts";
@@ -89,9 +90,13 @@ export const deriveProviderInstanceConfigMap = (
 
 export const DEV_REPLAY_INSTANCE_ID = ProviderInstanceId.make("devReplay");
 
+const PI_DRIVER = ProviderDriverKind.make("pi");
+const encodeJson = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
+
 /**
- * Dev servers run from source keep a free ACP agent that replays recorded turns, so UI checks
- * need no paid model. Bundled servers, such as desktop dev, have no agent script and skip it.
+ * Dev servers run from source keep a free Pi instance whose model replays scripted turns, so
+ * UI checks need no paid model. Its own Pi config directory loads the replay extension and
+ * keeps the user's `~/.pi` out. Bundled servers, such as desktop dev, have no script and skip it.
  */
 export const seedDevReplayInstance = Effect.fn(
   "ProviderInstanceRegistryHydration.seedDevReplayInstance",
@@ -99,27 +104,41 @@ export const seedDevReplayInstance = Effect.fn(
   const config = yield* ServerConfig.ServerConfig;
   if (config.devUrl === undefined) return;
   const path = yield* Path.Path;
-  const agentPath = yield* path.fromFileUrl(
-    new URL("../../scripts/dev-replay-agent.ts", import.meta.url),
+  const fileSystem = yield* FileSystem.FileSystem;
+  const extensionPath = yield* path.fromFileUrl(
+    new URL("../../scripts/dev-replay-pi-extension.ts", import.meta.url),
   );
-  if (!(yield* (yield* FileSystem.FileSystem).exists(agentPath))) return;
-  const commandPath = yield* HostProcess.ExecutablePath;
+  if (!(yield* fileSystem.exists(extensionPath))) return;
+  const agentDir = path.join(config.stateDir, "dev-replay-pi");
+  yield* fileSystem.makeDirectory(agentDir, { recursive: true });
+  // Rewritten every start: the checkout path can move.
+  yield* fileSystem.writeFileString(
+    path.join(agentDir, "settings.json"),
+    yield* encodeJson({
+      extensions: [extensionPath],
+      defaultProvider: "t3-replay",
+      defaultModel: "showcase",
+    }),
+  );
   const serverSettings = yield* Settings.ServerSettingsService;
   const existing = (yield* serverSettings.getSettings).providerInstances[DEV_REPLAY_INSTANCE_ID];
-  const existingConfig = existing?.config as Record<string, unknown> | undefined;
-  // Rewritten only when stale: the node and checkout paths can move.
-  if (
-    existingConfig?.commandPath === commandPath &&
-    (existingConfig.commandArgs as ReadonlyArray<unknown> | undefined)?.[0] === agentPath
-  ) {
-    return;
-  }
-  // Keeps user edits, such as turning the provider off.
+  const existingAgentDir = existing?.environment?.find(
+    (variable) => variable.name === "PI_CODING_AGENT_DIR",
+  )?.value;
+  if (existing?.driver === PI_DRIVER && existingAgentDir === agentDir) return;
+  // Keeps user edits, such as turning the provider off; a config of the old ACP agent is dropped.
+  const { config: existingConfig, ...kept } = existing ?? {};
   const instance: ProviderInstanceConfig = {
     displayName: "Replay (dev)",
-    ...existing,
-    driver: ProviderDriverKind.make("acpRegistry"),
-    config: { ...existingConfig, source: "local", commandPath, commandArgs: [agentPath] },
+    ...kept,
+    ...(existing?.driver === PI_DRIVER && existingConfig !== undefined
+      ? { config: existingConfig }
+      : {}),
+    driver: PI_DRIVER,
+    environment: [
+      { name: "PI_CODING_AGENT_DIR", value: agentDir, sensitive: false },
+      { name: "PI_OFFLINE", value: "1", sensitive: false },
+    ],
   };
   yield* serverSettings.updateProviderInstance({
     operation: "upsert",

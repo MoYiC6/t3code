@@ -146,9 +146,12 @@ describe("seedDevReplayInstance", () => {
       Effect.map((instance) => {
         expect(instance?.displayName).toBe("My replay");
         expect(instance?.enabled).toBe(false);
-        expect(instance?.config).toMatchObject({
-          source: "local",
-          commandArgs: [expect.stringMatching(/scripts[/\\]dev-replay-agent\.ts$/)],
+        expect(instance?.driver).toBe("pi");
+        expect(instance?.config).toBeUndefined();
+        expect(instance?.environment).toContainEqual({
+          name: "PI_CODING_AGENT_DIR",
+          value: expect.stringMatching(/dev-replay-pi$/),
+          sensitive: false,
         });
       }),
     ),
