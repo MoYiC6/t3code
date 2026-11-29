@@ -63,7 +63,6 @@ import {
   request,
   requestGuarded,
   requestInSession,
-  runStream,
   runStreamInSession,
   subscribe,
   subscribeDynamicWithSession,
@@ -1600,22 +1599,6 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:provider:auth-complete",
       tag: WS_METHODS.providerAuthComplete,
     }),
-    chatGptReconnectProfile: createEnvironmentRpcCommand(runtime, {
-      label: "environment-data:chatgpt:reconnect-profile",
-      tag: WS_METHODS.chatGptReconnectProfile,
-    }),
-    chatGptImportProfile: createEnvironmentRpcCommand(runtime, {
-      label: "environment-data:chatgpt:import-profile",
-      tag: WS_METHODS.chatGptImportProfile,
-    }),
-    chatGptHandoffState: createEnvironmentSubscriptionAtomFamily(runtime, {
-      label: "environment-data:chatgpt:handoff",
-      sensitiveInput: true,
-      // OAuth must not be replayed when the connection recovers.
-      subscribe: (input: EnvironmentRpcInput<typeof WS_METHODS.chatGptHandoffSubscribe>) =>
-        runStream(WS_METHODS.chatGptHandoffSubscribe, input),
-      idleTtlMs: 0,
-    }),
     cancelProviderAuth: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:provider:auth-cancel",
       tag: WS_METHODS.providerAuthCancel,
@@ -1627,27 +1610,6 @@ export function createServerEnvironmentAtoms<R, E>(
     logoutProviderAuth: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:provider:auth-logout",
       tag: WS_METHODS.providerAuthLogout,
-    }),
-    providerInstallState: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
-      label: "environment-data:provider:install-state",
-      tag: WS_METHODS.providerInstallSubscribe,
-      idleTtlMs: 0,
-    }),
-    startProviderInstall: createEnvironmentRpcCommand(runtime, {
-      label: "environment-data:provider:install-start",
-      tag: WS_METHODS.providerInstallStart,
-      concurrency: {
-        mode: "singleFlight",
-        key: ({ environmentId, input }) => JSON.stringify([environmentId, input]),
-      },
-    }),
-    cancelProviderInstall: createEnvironmentRpcCommand(runtime, {
-      label: "environment-data:provider:install-cancel",
-      tag: WS_METHODS.providerInstallCancel,
-    }),
-    removeProviderInstallation: createEnvironmentRpcCommand(runtime, {
-      label: "environment-data:provider:install-remove",
-      tag: WS_METHODS.providerInstallRemove,
     }),
     // Short-lived so opening a mode picker shows a setting changed a moment ago.
     providerRuntimeModeLimits: createEnvironmentRpcQueryAtomFamily(runtime, {

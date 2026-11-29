@@ -3,8 +3,6 @@ import {
   ProviderDriverKind,
   ServerSelfUpdateError,
   ProviderInstanceId,
-  type ProviderInstallState,
-  type ProviderSetupInput,
   ServerObservability,
   EnvironmentThemeId,
   UsageLimitSourceId,
@@ -1744,89 +1742,6 @@ describe("launcher update resume", () => {
 });
 
 describe("provider setup commands", () => {
-  it.effect("starts installs for two instances in one environment separately", () =>
-    Effect.gen(function* () {
-      const requested = yield* Queue.unbounded<ProviderInstanceId>();
-      const release = yield* Deferred.make<void>();
-      const installState = (driver: string): ProviderInstallState => ({
-        driver: ProviderDriverKind.make(driver),
-        operationId: null,
-        phase: "downloading",
-        downloadedBytes: 0,
-        totalBytes: null,
-        version: null,
-        installedVersion: null,
-        canRemove: false,
-        message: null,
-      });
-      const client = {
-        [WS_METHODS.providerInstallStart]: ({ instanceId }: ProviderSetupInput) =>
-          Queue.offer(requested, instanceId).pipe(
-            Effect.andThen(Deferred.await(release)),
-            Effect.as(installState(instanceId)),
-          ),
-      } as unknown as WsRpcProtocolClient;
-      const supervisor = EnvironmentSupervisor.EnvironmentSupervisor.of({
-        target: TARGET,
-        state: yield* SubscriptionRef.make(AVAILABLE_CONNECTION_STATE),
-        session: yield* SubscriptionRef.make(Option.some(session(client))),
-        prepared: yield* SubscriptionRef.make(Option.none<PreparedConnection>()),
-        connect: Effect.void,
-        disconnect: Effect.void,
-        retryNow: Effect.void,
-      } satisfies EnvironmentSupervisor.EnvironmentSupervisor["Service"]);
-      const runtime = Atom.runtime(
-        Layer.merge(
-          Layer.succeed(EnvironmentRegistry.EnvironmentRegistry, {
-            run: (_environmentId, effect) =>
-              Effect.provideService(
-                effect,
-                EnvironmentSupervisor.EnvironmentSupervisor,
-                supervisor,
-              ),
-          } as EnvironmentRegistry.EnvironmentRegistry["Service"]),
-          Layer.succeed(
-            Persistence.EnvironmentCacheStore,
-            {} as Persistence.EnvironmentCacheStore["Service"],
-          ),
-        ),
-      );
-      const atoms = createServerEnvironmentAtoms(runtime, {
-        initialConfigValueAtom: () => Atom.make(CONFIG),
-      });
-      const registry = yield* Effect.acquireRelease(Effect.sync(AtomRegistry.make), (registry) =>
-        Effect.sync(() => registry.dispose()),
-      );
-      const install = (instanceId: string) =>
-        Effect.forkChild(
-          Effect.exit(
-            atoms.startProviderInstall.run(registry, {
-              environmentId: TARGET.environmentId,
-              input: { instanceId: ProviderInstanceId.make(instanceId) },
-            }),
-          ),
-          { startImmediately: true },
-        );
-
-      const codex = yield* install("codex");
-      expect(yield* Queue.take(requested)).toBe("codex");
-      const duplicateCodex = yield* install("codex");
-      const antigravity = yield* install("antigravity");
-      yield* Deferred.succeed(release, undefined);
-
-      expect(yield* Fiber.join(codex)).toMatchObject({
-        _tag: "Success",
-        value: { driver: "codex" },
-      });
-      expect(yield* Fiber.join(duplicateCodex)).toEqual(yield* Fiber.join(codex));
-      expect(yield* Fiber.join(antigravity)).toMatchObject({
-        _tag: "Success",
-        value: { driver: "antigravity" },
-      });
-      expect(yield* Queue.takeAll(requested)).toEqual(["antigravity"]);
-    }),
-  );
-
   it.effect("toggles a provider while another provider's update is still running", () =>
     Effect.gen(function* () {
       const updateStarted = yield* Deferred.make<void>();
