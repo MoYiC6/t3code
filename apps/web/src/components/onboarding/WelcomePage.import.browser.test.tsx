@@ -199,9 +199,9 @@ import { toastManager } from "../ui/toast";
 import { WelcomePage } from "./WelcomePage";
 
 const primaryId = EnvironmentId.make("primary");
-const readyClaude: ServerProvider = {
-  instanceId: ProviderInstanceId.make("claudeAgent"),
-  driver: ProviderDriverKind.make("claudeAgent"),
+const readyPi: ServerProvider = {
+  instanceId: ProviderInstanceId.make("pi"),
+  driver: ProviderDriverKind.make("pi"),
   enabled: true,
   installed: true,
   version: "1.0.0",
@@ -256,7 +256,7 @@ function candidate(
   return {
     path,
     title: path.split("/").at(-1)!,
-    sources: ["codex"],
+    sources: ["pi"],
     threadCount: 10,
     lastActiveAt: new Date(NOW - 60_000).toISOString(),
     alreadyImported: false,
@@ -348,7 +348,7 @@ function setup() {
     );
   }
   state.projects = Atom.make<ReadonlyArray<Project>>([]).pipe(Atom.keepAlive);
-  state.providers = Atom.make<ReadonlyArray<ServerProvider>>([readyClaude]).pipe(Atom.keepAlive);
+  state.providers = Atom.make<ReadonlyArray<ServerProvider>>([readyPi]).pipe(Atom.keepAlive);
   state.config = Atom.make(null).pipe(Atom.keepAlive);
   state.candidates = Atom.make<ReadonlyArray<AgentSessionProjectCandidate>>([
     candidate("/projects/first"),
@@ -399,8 +399,8 @@ it("reads no agent history until Find my projects is pressed, which can also all
       patch: {},
       providerInstanceMutation: {
         operation: "upsert",
-        instanceId: readyClaude.instanceId,
-        instance: { driver: readyClaude.driver, usageAccess: "allowed" },
+        instanceId: readyPi.instanceId,
+        instance: { driver: readyPi.driver, usageAccess: "allowed" },
       },
     },
   });
@@ -499,7 +499,7 @@ it("waits for a ready agent to start, and Start without an agent still finishes 
 it("names only the agents that are turned on", async () => {
   using _now = setup();
   await using _screen = await mountWelcome({ findProjects: false });
-  expect(pageText()).toContain("read your Claude Code session history");
+  expect(pageText()).toContain("read your Pi session history");
   expect(pageText()).not.toContain("Pi");
 });
 
@@ -693,17 +693,17 @@ it("offers Update for a signed-in agent whose version is broken, and keeps Start
   using _now = setup();
   appAtomRegistry.set(state.providers as Atom.Writable<ReadonlyArray<ServerProvider>>, [
     {
-      ...readyClaude,
+      ...readyPi,
       compatibilityAdvisory: {
         status: "broken",
-        message: "Update Claude Code to 2.0 or later.",
+        message: "Update Pi to 1.0 or later.",
         recommendedVersion: "2.0.0",
         recommendedRange: null,
       },
     },
   ]);
   await using _screen = await mountWelcome();
-  await vi.waitFor(() => expect(pageText()).toContain("Update Claude Code to 2.0 or later."));
+  await vi.waitFor(() => expect(pageText()).toContain("Update Pi to 1.0 or later."));
   const update = [...document.querySelectorAll("a")].find(
     (element) => element.textContent?.trim() === "Update",
   );
@@ -724,7 +724,7 @@ it("checks an agent again once its install command finishes in the setup termina
     settings: { providerInstances: {}, projectSettingsOverrides: {} },
   });
   appAtomRegistry.set(state.providers as Atom.Writable<ReadonlyArray<ServerProvider>>, [
-    { ...readyClaude, installed: false, status: "error", auth: { status: "unknown" } },
+    { ...readyPi, installed: false, status: "error", auth: { status: "unknown" } },
   ]);
   await using _screen = await mountWelcome();
   await vi.waitFor(() => button("Install"));
@@ -732,7 +732,7 @@ it("checks an agent again once its install command finishes in the setup termina
   await vi.waitFor(() => expect(state.writeTerminal).toHaveBeenCalledOnce());
   const { terminalId } = state.openTerminal.mock.calls[0]![0].input;
   const runningTerminalIds = state.runningTerminalIds as Atom.Writable<ReadonlyArray<string>>;
-  const recheck = { environmentId: primaryId, input: { instanceId: readyClaude.instanceId } };
+  const recheck = { environmentId: primaryId, input: { instanceId: readyPi.instanceId } };
 
   await act(async () => appAtomRegistry.set(runningTerminalIds, [terminalId]));
   expect(state.refreshProviders).not.toHaveBeenCalledWith(recheck);
@@ -759,7 +759,7 @@ it("keeps an import opt-out on the page when storage cannot save it", async () =
 it("opens the list of agents to add once the checks find none, even after a wrong first status", async () => {
   using _now = setup();
   const pi = {
-    ...readyClaude,
+    ...readyPi,
     instanceId: ProviderInstanceId.make("pi"),
     driver: ProviderDriverKind.make("pi"),
   };
