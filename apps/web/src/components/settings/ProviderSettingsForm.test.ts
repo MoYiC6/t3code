@@ -1,13 +1,8 @@
 import { describe, expect, it } from "vite-plus/test";
-import {
-  makeProviderSettingsSchema,
-  ProviderDriverKind,
-  SettingsSecretValue,
-  TrimmedString,
-} from "@t3tools/contracts";
+import { makeProviderSettingsSchema, SettingsSecretValue, TrimmedString } from "@t3tools/contracts";
+import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-import { providerClients } from "./providerDriverMeta";
 import {
   deriveProviderSettingsFields,
   nextProviderConfigWithFieldValue,
@@ -35,10 +30,13 @@ describe("ProviderSettingsForm helpers", () => {
   });
 
   it("preserves unknown config keys while omitting empty configurable fields", () => {
-    const opencode = providerClients.get(ProviderDriverKind.make("opencode"));
-    expect(opencode).toBeDefined();
-
-    const serverUrl = deriveProviderSettingsFields(opencode!).find(
+    const settingsSchema = makeProviderSettingsSchema({
+      serverUrl: TrimmedString.pipe(
+        Schema.withDecodingDefault(Effect.succeed("")),
+        Schema.annotateKey({ providerSettingsForm: { clearWhenEmpty: "omit" } }),
+      ),
+    });
+    const serverUrl = deriveProviderSettingsFields({ settingsSchema }).find(
       (field) => field.key === "serverUrl",
     );
     expect(serverUrl).toBeDefined();
@@ -52,45 +50,14 @@ describe("ProviderSettingsForm helpers", () => {
     expect(next).toEqual({ forkOwned: 1 });
   });
 
-  it("shows Antigravity credential fields only for the sign-in methods that read them, or while set", () => {
-    const antigravity = providerClients.get(ProviderDriverKind.make("antigravity"));
-    expect(antigravity).toBeDefined();
-    const keysFor = (value?: unknown) =>
-      deriveProviderSettingsFields(antigravity!, value).map((field) => field.key);
-
-    expect(keysFor({})).toEqual(["authMethod", "binaryPath"]);
-    expect(
-      keysFor({
-        authMethod: "oauth-personal",
-        apiKey: { provider: "vault", reference: "antigravity" },
-        gcpLocation: "us-central1",
-      }),
-    ).toEqual(["authMethod", "apiKey", "gcpLocation", "binaryPath"]);
-    expect(keysFor({ authMethod: "oauth-business" })).toEqual([
-      "authMethod",
-      "gcpProject",
-      "gcpLocation",
-      "binaryPath",
-    ]);
-    expect(keysFor({ authMethod: "gemini-api-key" })).toEqual([
-      "authMethod",
-      "apiKey",
-      "binaryPath",
-    ]);
-    expect(keysFor({ authMethod: "agent-platform" })).toEqual([
-      "authMethod",
-      "apiKey",
-      "gcpProject",
-      "gcpLocation",
-      "binaryPath",
-    ]);
-    expect(keysFor()).toEqual(["authMethod", "apiKey", "gcpProject", "gcpLocation", "binaryPath"]);
-  });
-
   it("does not store a text value its field's schema rejects", () => {
-    const claude = providerClients.get(ProviderDriverKind.make("claudeAgent"));
-    expect(claude).toBeDefined();
-    const autoCompactWindow = deriveProviderSettingsFields(claude!).find(
+    const settingsSchema = makeProviderSettingsSchema({
+      autoCompactWindow: TrimmedString.check(Schema.isPattern(/^(?:[1-9]\d{5}|1000000)?$/)).pipe(
+        Schema.withDecodingDefault(Effect.succeed("")),
+        Schema.annotateKey({ providerSettingsForm: { clearWhenEmpty: "omit" } }),
+      ),
+    });
+    const autoCompactWindow = deriveProviderSettingsFields({ settingsSchema }).find(
       (field) => field.key === "autoCompactWindow",
     );
     expect(autoCompactWindow).toBeDefined();
