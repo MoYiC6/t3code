@@ -27,7 +27,7 @@ import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import { buildPiRpcLaunch, resolvePiLaunchArgs } from "./mcpInjection.ts";
-import { makePiConnection } from "./sdk.ts";
+import { makePiConnection, piSdkVersion, usesPiSdk } from "./sdk.ts";
 import {
   PiRpcError,
   PiRpcTimeoutError,
@@ -458,12 +458,15 @@ export const checkPiProviderStatus = Effect.fn("checkPiProviderStatus")(function
   }
 
   const probeEnvironment = providerProbeEnvironment(environment);
-  const versionResult = yield* runPiVersionCommand(piSettings, probeEnvironment).pipe(
-    Effect.timeoutOption(
-      resolveProviderProbeTimeoutMs("pi", VERSION_PROBE_TIMEOUT_MS, environment),
-    ),
-    Effect.result,
-  );
+  // The SDK transport runs the bundled package, so a `pi` binary on PATH is irrelevant.
+  const versionResult = (yield* usesPiSdk)
+    ? Result.succeed(Option.some({ code: 0, stdout: yield* piSdkVersion, stderr: "" }))
+    : yield* runPiVersionCommand(piSettings, probeEnvironment).pipe(
+        Effect.timeoutOption(
+          resolveProviderProbeTimeoutMs("pi", VERSION_PROBE_TIMEOUT_MS, environment),
+        ),
+        Effect.result,
+      );
 
   if (Result.isFailure(versionResult)) {
     const error = versionResult.failure;

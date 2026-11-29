@@ -1,4 +1,7 @@
 // @effect-diagnostics nodeBuiltinImport:off - worker threads host the in-process Pi SDK session.
+import * as NodeFS from "node:fs";
+import * as NodePath from "node:path";
+import * as NodeURL from "node:url";
 import * as NodeWorkerThreads from "node:worker_threads";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
@@ -204,9 +207,20 @@ const PiTransport = Context.Reference<"sdk" | "rpc">("@t3tools/provider-pi/PiTra
 });
 
 /** Single executables have no worker script beside them, so they keep the child process. */
+export const usesPiSdk = Effect.gen(function* () {
+  return (yield* PiTransport) === "sdk" && !(yield* HostProcess.IsExecutable);
+});
+
 export const makePiConnection = Effect.fnUntraced(function* (options: PiRpcSpawnOptions) {
-  if ((yield* PiTransport) === "rpc" || (yield* HostProcess.IsExecutable)) {
-    return yield* makePiRpcConnection(options);
-  }
-  return yield* makePiSdkConnection(options);
+  return yield* (yield* usesPiSdk) ? makePiSdkConnection(options) : makePiRpcConnection(options);
+});
+
+/** The pinned SDK version; read from its manifest because the exports map hides package.json. */
+export const piSdkVersion = Effect.sync(() => {
+  const entry = NodeURL.fileURLToPath(import.meta.resolve("@earendil-works/pi-coding-agent"));
+  const manifestPath = NodePath.join(NodePath.dirname(entry), "..", "package.json");
+  const manifest = decodeJson(NodeFS.readFileSync(manifestPath, "utf8"));
+  return Predicate.hasProperty(manifest, "version") && Predicate.isString(manifest.version)
+    ? manifest.version
+    : "";
 });
