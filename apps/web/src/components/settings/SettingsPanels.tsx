@@ -168,7 +168,7 @@ const QUIT_CONFIRMATION_MODE_LABELS: Record<QuitConfirmationMode, string> = {
   "double-click": msg("Double press"),
 };
 
-const DEFAULT_DRIVER_KIND = ProviderDriverKind.make("codex");
+const DEFAULT_DRIVER_KIND = ProviderDriverKind.make("pi");
 function AboutVersionSection() {
   const setting = useSearchableSetting();
   const gt = useGT();

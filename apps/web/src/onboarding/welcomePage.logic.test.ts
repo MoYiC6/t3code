@@ -67,7 +67,7 @@ describe("groupWelcomeAgents", () => {
     const acpRegistry = ProviderDriverKind.make("acpRegistry");
     const settings: Pick<ServerSettings, "providerInstances" | "projectSettingsOverrides"> = {
       providerInstances: {
-        [ProviderInstanceId.make("pi")]: { driver: ProviderDriverKind.make("pi") },
+        [ProviderInstanceId.make("pi")]: { driver: ProviderDriverKind.make("pi"), enabled: false },
         [ProviderInstanceId.make("registry")]: { driver: acpRegistry },
       },
       projectSettingsOverrides: {

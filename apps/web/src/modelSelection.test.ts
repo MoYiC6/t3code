@@ -1012,15 +1012,19 @@ describe("instance-scoped model selection", () => {
     );
   });
   it("falls back to the text generation default, not the chat default, for a removed model", () => {
-    const codex = provider({ instanceId: "codex", models: ["gpt-6-astra", "gpt-6-luna"] });
+    const pi = provider({
+      provider: ProviderDriverKind.make("pi"),
+      instanceId: "pi",
+      models: ["anthropic/claude-opus-5-5", "default"],
+    });
     const providers = [
-      { ...codex, models: codex.models.map((m, i) => (i === 0 ? { ...m, isDefault: true } : m)) },
+      { ...pi, models: pi.models.map((m, i) => (i === 0 ? { ...m, isDefault: true } : m)) },
     ];
     const settings: UnifiedSettings = {
       ...settingsWithProviderInstances(),
       textGenerationModelSelection: createModelSelection(
-        ProviderInstanceId.make("codex"),
-        "gpt-5.6-luna",
+        ProviderInstanceId.make("pi"),
+        "anthropic/claude-haiku-4-5",
       ),
     };
 

@@ -92,8 +92,8 @@ const dispatchIntakeCommand = (
   command: Parameters<typeof ThreadMessageIntake.dispatchCommand>[0],
 ) => ThreadMessageIntake.dispatchCommand(command, { managesProviders: true });
 const modelSelection = {
-  instanceId: ProviderInstanceId.make("codex"),
-  model: "gpt-5.1-codex",
+  instanceId: ProviderInstanceId.make("pi"),
+  model: "default",
 } as const;
 const project = {
   id: projectId,
@@ -121,14 +121,14 @@ const otherProject = {
 
 const adapter = {
   instanceId: modelSelection.instanceId,
-  driver: ProviderDriverKind.make("codex"),
+  driver: ProviderDriverKind.make("pi"),
   getCapabilities: () => Effect.succeed(TestProviderCapabilitiesV2),
   planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" as const }),
   openSession: () => Effect.die("provider execution is disabled in launch tests"),
 } as ProviderAdapter.ProviderAdapterV2["Service"];
 
 const claudeModelSelection = {
-  instanceId: ProviderInstanceId.make("claudeAgent"),
+  instanceId: ProviderInstanceId.make("claude"),
   model: "claude-opus-5-5",
 } as const;
 const claudeAdapter = {
@@ -573,7 +573,14 @@ it.effect("leaves delegated tasks and workflow agent steps out of the top-level 
 });
 
 it.effect("runs a thread-bound automation on the provider the thread uses now", () => {
-  const harness = makeHarness({ adapters: [adapter, claudeAdapter] });
+  const harness = makeHarness({
+    adapters: [adapter, claudeAdapter],
+    serverSettings: {
+      providerInstances: {
+        [claudeModelSelection.instanceId]: { driver: claudeAdapter.driver, config: {} },
+      },
+    },
+  });
   const layerScheduledTasks = ScheduledTasks.layer.pipe(
     Layer.provide(
       Layer.mergeAll(
@@ -1070,7 +1077,14 @@ it.effect("arms durable title generation after accepting the first message", () 
 
 it.effect("a rejected initial message leaves no title change and no new thread", () =>
   Effect.gen(function* () {
-    const harness = makeHarness({ adapters: [adapter, claudeAdapter] });
+    const harness = makeHarness({
+      adapters: [adapter, claudeAdapter],
+      serverSettings: {
+        providerInstances: {
+          [claudeModelSelection.instanceId]: { driver: claudeAdapter.driver, config: {} },
+        },
+      },
+    });
     yield* Effect.gen(function* () {
       const launches = yield* ThreadLaunch.ThreadLaunchService;
       const threads = yield* ThreadManagement.ThreadManagementService;
@@ -2759,7 +2773,7 @@ it.effect("creates a strong provider-thread mapping for an imported native sessi
       }),
       importedNativeThread: {
         ref: {
-          driver: ProviderDriverKind.make("codex"),
+          driver: ProviderDriverKind.make("pi"),
           nativeId: "native-session-42",
           strength: "strong" as const,
         },

@@ -205,10 +205,10 @@ describe("applyProviderInstanceSettings", () => {
 
   it("uses the driver default for an unconfigured built-in default instance", () => {
     const entries = deriveProviderInstanceEntries([
-      provider({ provider: ProviderDriverKind.make("codex"), instanceId: "codex", enabled: false }),
+      provider({ provider: ProviderDriverKind.make("pi"), instanceId: "pi", enabled: false }),
       provider({ provider: ProviderDriverKind.make("grok"), instanceId: "grok", enabled: true }),
     ]);
-    const [codex, grok] = applyProviderInstanceSettings(
+    const [pi, grok] = applyProviderInstanceSettings(
       entries,
       {
         providerInstances: {},
@@ -217,7 +217,7 @@ describe("applyProviderInstanceSettings", () => {
       null,
     );
 
-    expect(codex?.enabled).toBe(true);
+    expect(pi?.enabled).toBe(true);
     expect(grok?.enabled).toBe(false);
   });
 });

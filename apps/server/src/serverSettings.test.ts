@@ -425,10 +425,10 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
       yield* serverSettings.updateSettings({
         observability: { otlpTracesUrl: "http://localhost:4318/v1/traces" },
         textGenerationModelSelection: {
-          instanceId: ProviderInstanceId.make("codex"),
+          instanceId: ProviderInstanceId.make("pi"),
           model: DEFAULT_SERVER_SETTINGS.textGenerationModelSelection.model,
           options: createModelSelection(
-            ProviderInstanceId.make("codex"),
+            ProviderInstanceId.make("pi"),
             DEFAULT_SERVER_SETTINGS.textGenerationModelSelection.model,
             [
               { id: "reasoningEffort", value: "high" },
@@ -450,7 +450,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
       assert.deepEqual(
         next.textGenerationModelSelection,
         createModelSelection(
-          ProviderInstanceId.make("codex"),
+          ProviderInstanceId.make("pi"),
           DEFAULT_SERVER_SETTINGS.textGenerationModelSelection.model,
           [
             { id: "reasoningEffort", value: "high" },
@@ -678,33 +678,33 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
   it.effect("preserves model when switching providers via textGenerationModelSelection", () =>
     Effect.gen(function* () {
       const serverSettings = yield* ServerSettingsModule.ServerSettingsService;
+      const piWork = ProviderInstanceId.make("pi_work");
 
       yield* serverSettings.updateSettings({
+        providerInstances: { [piWork]: { driver: ProviderDriverKind.make("pi"), config: {} } },
         textGenerationModelSelection: {
-          instanceId: ProviderInstanceId.make("claudeAgent"),
-          model: "claude-sonnet-4-6",
-          options: createModelSelection(
-            ProviderInstanceId.make("claudeAgent"),
-            "claude-sonnet-4-6",
-            [{ id: "effort", value: "high" }],
-          ).options!,
+          instanceId: piWork,
+          model: "anthropic/claude-sonnet-4-6",
+          options: createModelSelection(piWork, "anthropic/claude-sonnet-4-6", [
+            { id: "thinking", value: "high" },
+          ]).options!,
         },
       });
 
       const next = yield* serverSettings.updateSettings({
         textGenerationModelSelection: {
-          instanceId: ProviderInstanceId.make("codex"),
-          model: "gpt-5.4",
-          options: createModelSelection(ProviderInstanceId.make("codex"), "gpt-5.4", [
-            { id: "reasoningEffort", value: "high" },
+          instanceId: ProviderInstanceId.make("pi"),
+          model: "openai/gpt-5.4",
+          options: createModelSelection(ProviderInstanceId.make("pi"), "openai/gpt-5.4", [
+            { id: "thinking", value: "low" },
           ]).options!,
         },
       });
 
       assert.deepEqual(
         next.textGenerationModelSelection,
-        createModelSelection(ProviderInstanceId.make("codex"), "gpt-5.4", [
-          { id: "reasoningEffort", value: "high" },
+        createModelSelection(ProviderInstanceId.make("pi"), "openai/gpt-5.4", [
+          { id: "thinking", value: "low" },
         ]),
       );
     }).pipe(Effect.provide(layerServerSettings())),
@@ -742,7 +742,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
       }).pipe(Effect.provide(layerServerSettings())),
   );
 
-  it.effect.each(["codex"])(
+  it.effect.each(["pi"])(
     "falls back to enabled instance %s after disabling the selection",
     (fallbackId) =>
       Effect.scoped(
@@ -752,19 +752,15 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
           const fileSystem = yield* FileSystem.FileSystem;
           const writerId = ProviderInstanceId.make("writer");
           const fallbackInstanceId = ProviderInstanceId.make(fallbackId);
-          const selection = { instanceId: writerId, model: "claude-sonnet-4-6" };
+          const selection = { instanceId: writerId, model: "anthropic/claude-sonnet-4-6" };
           const providerInstances = {
-            [ProviderInstanceId.make("claudeAgent")]: {
-              driver: ProviderDriverKind.make("claudeAgent"),
-              enabled: false,
-            },
             [fallbackInstanceId]: {
-              driver: ProviderDriverKind.make("codex"),
+              driver: ProviderDriverKind.make("pi"),
               enabled: true,
               config: {},
             },
             [writerId]: {
-              driver: ProviderDriverKind.make("claudeAgent"),
+              driver: ProviderDriverKind.make("pi"),
               enabled: true,
               config: {},
             },
@@ -812,16 +808,20 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
       const serverSettings = yield* ServerSettingsModule.ServerSettingsService;
       const next = yield* serverSettings.updateSettings({
         providerInstances: {
-          [ProviderInstanceId.make("codex")]: {
-            driver: ProviderDriverKind.make("codex"),
+          [ProviderInstanceId.make("pi")]: {
+            driver: ProviderDriverKind.make("pi"),
             enabled: false,
+            config: {},
+          },
+          [ProviderInstanceId.make("pi_work")]: {
+            driver: ProviderDriverKind.make("pi"),
             config: {},
           },
         },
       });
 
-      assert.equal(next.textGenerationModelSelection.instanceId, "claudeAgent");
-      assert.equal(next.textGenerationModelSelection.model, "claude-haiku-5-5");
+      assert.equal(next.textGenerationModelSelection.instanceId, "pi_work");
+      assert.equal(next.textGenerationModelSelection.model, "default");
     }).pipe(Effect.provide(layerServerSettings())),
   );
 
@@ -829,21 +829,19 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
   it.effect("falls back to the thread default when it is a custom model on that instance", () =>
     Effect.gen(function* () {
       const serverSettings = yield* ServerSettingsModule.ServerSettingsService;
-      const claude = ProviderInstanceId.make("claudeAgent");
+      const claude = ProviderInstanceId.make("pi");
+      const previous = ProviderInstanceId.make("pi_old");
       const providerInstances = {
-        [ProviderInstanceId.make("codex")]: {
-          driver: ProviderDriverKind.make("codex"),
-          enabled: false,
-          config: {},
-        },
+        [previous]: { driver: ProviderDriverKind.make("pi"), enabled: false, config: {} },
         [claude]: {
-          driver: ProviderDriverKind.make("claudeAgent"),
+          driver: ProviderDriverKind.make("pi"),
           config: { customModels: ["z-ai/glm-5.3-flash"] },
         },
       };
 
       const custom = yield* serverSettings.updateSettings({
         providerInstances,
+        textGenerationModelSelection: { instanceId: previous, model: "default" },
         defaultModelSelection: {
           instanceId: claude,
           model: "z-ai/glm-5.3-flash",
@@ -857,9 +855,9 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
       });
 
       const builtIn = yield* serverSettings.updateSettings({
-        defaultModelSelection: { instanceId: claude, model: "claude-fable-5-1" },
+        defaultModelSelection: { instanceId: claude, model: "anthropic/claude-fable-5-1" },
       });
-      assert.equal(builtIn.textGenerationModelSelection.model, "claude-haiku-5-5");
+      assert.equal(builtIn.textGenerationModelSelection.model, "default");
     }).pipe(Effect.provide(layerServerSettings())),
   );
 
@@ -3361,8 +3359,8 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
         const settings = yield* service.getSettings;
         // Never deleted: the instance stays for its threads, and the registry shows it unavailable.
         assert.equal(settings.providerInstances[piId]?.driver, pi);
-        // Built-in text generation does not fall back onto a disallowed driver either.
-        assert.equal(settings.textGenerationModelSelection.instanceId, "claudeAgent");
+        // Text generation has no allowed driver to fall back onto, so it stays put.
+        assert.equal(settings.textGenerationModelSelection.instanceId, piId);
 
         const rejected = yield* service
           .updateProviderInstance({
