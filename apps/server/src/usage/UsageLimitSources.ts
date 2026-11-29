@@ -4,7 +4,6 @@ import {
   UsageLimitSourceError,
   type UsageLimitSourceConsumeResetCreditInput,
   type ProviderConsumeResetCreditResult,
-  type ProviderDriverKind,
   type ServerSettings,
   UsageLimitSourceConfig,
   settingsSecretLiteral,
@@ -12,7 +11,6 @@ import {
   type UsageLimitSourceSnapshot,
 } from "@t3tools/contracts";
 import { resolveServerBackgroundActivitySettings } from "@t3tools/shared/backgroundActivitySettings";
-import { hubRoutes } from "@t3tools/shared/usageLimits";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
@@ -32,8 +30,6 @@ import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretReso
 import * as SecretResolverLayer from "../secrets/SecretResolver.ts";
 import { resolveSettingsSecrets } from "../secrets/settingsSecretValue.ts";
 import * as Settings from "../serverSettings.ts";
-import { windowLimitsModel } from "../provider/claudeUsageLimits.ts";
-import { makeCliproxyApi } from "./cliproxyApi.ts";
 
 const decodeHttpQuotaJson = Schema.decodeUnknownEffect(Schema.fromJsonString(HttpQuotaResponse));
 const decodeHttpQuotaResponse = Effect.fn("UsageLimitSources.decodeHttpQuotaResponse")(function* (
@@ -121,15 +117,8 @@ function keepLastGoodReadings(
   });
 }
 
-function missingManagementKey(config: UsageLimitSourceConfig): string {
-  return typeof config.managementKey === "string"
-    ? "No management key configured."
-    : "Could not read the management key from its secret provider.";
-}
-
 /** @public */
 export const make = Effect.gen(function* () {
-  const api = yield* makeCliproxyApi;
   const http = yield* HttpClient.HttpClient;
   const settingsService = yield* Settings.ServerSettingsService;
   const secrets = yield* SecretResolver.SecretResolver;
@@ -156,12 +145,6 @@ export const make = Effect.gen(function* () {
       id,
       kind: config.kind,
       label: sourceLabel(id, config),
-      ...(config.kind === "cliproxy" && url && /^https?:$/.test(url.protocol)
-        ? {
-            origin: url.origin,
-            endpoint: `${url.origin}${url.pathname.replace(/(\/management\.html)?\/*$/i, "")}`,
-          }
-        : {}),
       checkedAt,
     } as const;
     const managementKey = yield* readManagementKey(config);
@@ -192,22 +175,8 @@ export const make = Effect.gen(function* () {
         ? { ...base, accounts: [], quotaAccounts: result.success.accounts }
         : { ...base, accounts: [], error: "Could not read the HTTP quota source." };
     }
-    if (managementKey.length === 0) {
-      return { ...base, accounts: [], error: missingManagementKey(config) };
-    }
-    const accounts = yield* api
-      .readAccounts({ url: config.url, managementKey })
-      .pipe(Effect.result);
-    if (accounts._tag === "Failure") {
-      yield* Effect.logDebug("usage limit source read failed", { id, cause: accounts.failure });
-      return { ...base, accounts: [], error: accounts.failure.detail };
-    }
-    const { unreadProviders } = accounts.success;
-    return {
-      ...base,
-      accounts: accounts.success.accounts,
-      ...(unreadProviders.length > 0 ? { unreadProviders } : {}),
-    };
+    // CLIProxyAPI hubs pooled Claude and Codex accounts, which Pi does not drive.
+    return { ...base, accounts: [], error: "CLIProxyAPI hubs are not supported." };
   });
 
   const publish = Effect.fn("UsageLimitSources.publish")(function* (
@@ -236,34 +205,8 @@ export const make = Effect.gen(function* () {
     yield* publish(keepLastGoodReadings(yield* Ref.get(stateRef), snapshots));
   }).pipe(refreshLock.withPermits(1), Effect.ignoreCause({ log: true }));
 
-  // Shares the refresh lock so a stale in-flight read cannot overwrite a redemption.
-  const consumeResetCredit = Effect.fn("UsageLimitSources.consumeResetCredit")(function* (
-    input: UsageLimitSourceConsumeResetCreditInput,
-  ) {
-    const settings = yield* settingsService.getSettings.pipe(
-      Effect.mapError(() => new UsageLimitSourceError({ detail: "Could not read hub settings." })),
-    );
-    const config = settings.usageLimitSources[input.sourceId];
-    if (!config?.enabled || config.kind !== "cliproxy") {
-      return yield* new UsageLimitSourceError({
-        detail: "The usage limit source is missing or disabled.",
-      });
-    }
-    const managementKey = yield* readManagementKey(config);
-    if (managementKey.length === 0) {
-      return yield* new UsageLimitSourceError({ detail: missingManagementKey(config) });
-    }
-    const result = yield* api.consume(
-      { url: config.url, managementKey },
-      input.accountId,
-      input.creditId,
-    );
-    // A redemption changes the reading, so a refused re-read must not bring back the one before it.
-    const snapshot = yield* readSource(input.sourceId, config);
-    const previous = yield* Ref.get(stateRef);
-    yield* publish(previous.map((source) => (source.id === input.sourceId ? snapshot : source)));
-    return result;
-  }, refreshLock.withPermits(1));
+  const consumeResetCredit = (_input: UsageLimitSourceConsumeResetCreditInput) =>
+    Effect.fail(new UsageLimitSourceError({ detail: "Reset credits are not supported." }));
 
   yield* settingsService.streamChanges.pipe(
     Stream.map((settings) => settings.usageLimitSources),
@@ -314,63 +257,4 @@ export const make = Effect.gen(function* () {
 
 export const layer = Layer.effect(UsageLimitSources, make).pipe(
   Layer.provide(SecretResolverLayer.layer),
-);
-
-/** A hub returns a usage limit only when every account it routes the model to is spent. */
-export function hubPoolResetAt(
-  sources: ReadonlyArray<UsageLimitSourceSnapshot>,
-  driver: ProviderDriverKind,
-  model: string | null,
-  now: number,
-): string | null {
-  let earliest: number | null = null;
-  const routes = hubRoutes(sources, driver, model);
-  for (const account of sources.flatMap((source) => source.accounts).filter(routes)) {
-    // An unread account may be the one still blocked, so its refill is unknown.
-    if (account.usageLimits.unavailable) return null;
-    const spent = account.usageLimits.windows.filter(
-      (window) => window.usedPercent >= 100 && windowLimitsModel(window, model),
-    );
-    if (spent.length === 0) return null;
-    const resets = spent.map((window) => Date.parse(window.resetsAt ?? ""));
-    if (resets.some((reset) => !Number.isFinite(reset))) return null;
-    const recoversAt = Math.max(...resets);
-    if (recoversAt <= now) return null;
-    earliest = earliest === null ? recoversAt : Math.min(earliest, recoversAt);
-  }
-  return earliest === null ? null : DateTime.formatIso(DateTime.makeUnsafe(earliest));
-}
-
-export class UsageLimitResetFallback extends Context.Reference<{
-  readonly resetAt: (
-    driver: ProviderDriverKind,
-    endpoint: string,
-    model: string | null,
-  ) => Effect.Effect<string | null>;
-}>("t3/usage/UsageLimitResetFallback", {
-  defaultValue: () => ({ resetAt: () => Effect.succeed(null) }),
-}) {}
-
-export const layerResetFallback = Layer.effect(
-  UsageLimitResetFallback,
-  Effect.gen(function* () {
-    const sources = yield* UsageLimitSources;
-    return {
-      resetAt: Effect.fn("UsageLimitResetFallback.resetAt")(function* (driver, endpoint, model) {
-        // Only the hub at the instance's endpoint serves its turns.
-        const atEndpoint = Effect.map(sources.current, (current) =>
-          current.filter((source) => source.origin === endpoint),
-        );
-        if ((yield* atEndpoint).length === 0) return null;
-        // The pool usually ran out after the last poll, so the cached accounts still show room.
-        yield* sources.refresh.pipe(Effect.timeout("5 seconds"), Effect.ignore);
-        return hubPoolResetAt(
-          yield* atEndpoint,
-          driver,
-          model,
-          DateTime.toEpochMillis(yield* DateTime.now),
-        );
-      }),
-    };
-  }),
 );

@@ -9,7 +9,7 @@ import {
 import type { UsageRecord } from "@t3tools/provider-core/server/usage";
 
 import { TEST_FORMAT_MAP } from "./usageTestFormats.ts";
-import { initialCodexScanState, parseCodexLine } from "../provider/Drivers/codexUsage.ts";
+import { initialCodexScanState } from "./testFormats/codexUsageFormat.ts";
 
 const parse = (parts: Iterable<string>) => JSON.parse([...parts].join(""));
 
@@ -60,112 +60,6 @@ function cacheWith(entries: readonly [string, number, readonly UsageRecord[]][])
 }
 
 describe("scan cache round trip", () => {
-  it("restores cached history unchanged except for Claude local placeholders", () => {
-    const original = cacheWith([
-      [
-        "/a.jsonl",
-        100,
-        [
-          record(),
-          record({
-            dedupeKey: "msg_2:",
-            model: "claude-opus-5-5",
-            speed: "fast",
-            cacheCreation1hTokens: 8,
-          }),
-        ],
-      ],
-      [
-        "/b.jsonl",
-        200,
-        [
-          record({
-            sessionId: "session-b",
-            reportedCostUsd: 1.5,
-            totals: {
-              uncachedInputTokens: 0,
-              cachedInputTokens: 0,
-              cacheCreationTokens: 0,
-              outputTokens: 0,
-              reasoningTokens: 0,
-            },
-          }),
-        ],
-      ],
-    ]);
-    const state = initialCodexScanState();
-    for (const line of [
-      { type: "session_meta", payload: { id: "session-c", model_provider: "openai" } },
-      { type: "turn_context", payload: { model: "gpt-6-astra", turn_id: "native-turn" } },
-      {
-        type: "event_msg",
-        timestamp: "2026-08-01T10:00:00Z",
-        payload: {
-          type: "token_count",
-          info: { last_token_usage: { input_tokens: 1, output_tokens: 2 } },
-        },
-      },
-    ])
-      parseCodexLine(JSON.stringify(line), state);
-    const pending = {
-      ...record({
-        provider: "codex",
-        model: "gpt-6-astra",
-        sessionId: "session-c",
-        dedupeKey: null,
-      }),
-      unresolvedServiceTierTurnId: "native-turn",
-    };
-    const pendingTail = { ...pending, unresolvedServiceTierTurnId: "native-tail" };
-    original.set("/codex.jsonl", {
-      size: 80,
-      malformedRecords: [1, 2, 3],
-      mtimeMs: 400,
-      provider: "codex",
-      records: [
-        record({
-          provider: "codex",
-          model: "gpt-6-astra",
-          rateModel: "gpt-6",
-          dedupeKey: null,
-          speed: "ultrafast",
-        }),
-        pending,
-      ],
-      tailRecords: [pendingTail],
-      position: position({ state }),
-    });
-
-    original.set("/a.jsonl", {
-      ...original.get("/a.jsonl")!,
-      tailRecords: [record({ dedupeKey: "msg_tail:" })],
-    });
-    const claude = original.get("/a.jsonl")!;
-    const cached = new Map(original);
-    cached.set("/a.jsonl", {
-      ...claude,
-      records: [...claude.records, record({ model: "<synthetic>" })],
-      tailRecords: [
-        ...claude.tailRecords,
-        record({ model: "<synthetic>", dedupeKey: "msg_tail:" }),
-      ],
-    });
-    const restored = decodeScanCache(parse(makeScanCacheWriter()(cached, {})), TEST_FORMAT_MAP);
-
-    expect(restored.size).toBe(3);
-    expect(restored).toEqual(original);
-    const encoded = parse(makeScanCacheWriter()(original, {}));
-    const { mt: _dates, ...undated } = encoded.files["/codex.jsonl"]!;
-    const reparsed = decodeScanCache(
-      { ...encoded, files: { ...encoded.files, "/codex.jsonl": undated } },
-      TEST_FORMAT_MAP,
-    ).get("/codex.jsonl")!;
-    expect(reparsed.size).toBe(-1);
-    expect(reparsed.position.resumeOffset).toBe(0);
-    expect(reparsed.records).toEqual(original.get("/codex.jsonl")!.records);
-    expect(reparsed.malformedRecords).toEqual([]);
-  });
-
   it.each([5, 6, 7, 8, 10, 11, 12, 13])(
     "retains v%s history and compatible positions but invalidates obsolete state",
     (version) => {

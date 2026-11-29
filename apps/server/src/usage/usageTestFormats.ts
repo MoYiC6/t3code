@@ -2,8 +2,8 @@ import type { UsageProviderKind } from "@t3tools/contracts";
 import type { TranscriptUsageFormat } from "@t3tools/provider-core/server/usage";
 import { piUsageFormat } from "@t3tools/provider-pi/server/usage";
 
-import { claudeUsageFormat } from "../provider/Drivers/claudeUsage.ts";
-import { codexUsageFormat } from "../provider/Drivers/codexUsage.ts";
+import { claudeUsageFormat } from "./testFormats/claudeUsageFormat.ts";
+import { codexUsageFormat } from "./testFormats/codexUsageFormat.ts";
 
 export const TEST_FORMATS: Record<"claude" | "codex" | "pi", TranscriptUsageFormat<unknown>> = {
   claude: claudeUsageFormat,
