@@ -373,6 +373,8 @@ const makeFakePiWithResponses = Effect.fnUntraced(function* (
         return { ...base, data: messagesQueue.shift() ?? { messages: [] } };
       case "get_session_stats":
         return { ...base, data: statsQueue.shift() ?? {} };
+      case "sample_prompt_suggestion":
+        return { ...base, data: { text: "好，提交" } };
       case "fork":
         if (failFork) {
           failFork = false;
@@ -600,6 +602,7 @@ const openRuntime = Effect.fnUntraced(function* (
   forkFake?: FakePi,
   continuationRequests?: PiAdapterV2Options["continuationRequests"],
   initialNativeThreadId?: string,
+  promptSuggestions?: boolean,
 ) {
   const adapter = yield* makeAdapter(fake, "", forkFake, continuationRequests);
   const runtime = yield* adapter.openSession({
@@ -608,6 +611,9 @@ const openRuntime = Effect.fnUntraced(function* (
     modelSelection: modelSelection(model),
     runtimePolicy,
     ...(initialNativeThreadId === undefined ? {} : { initialNativeThreadId }),
+    ...(promptSuggestions === undefined
+      ? {}
+      : { promptSuggestions: Effect.succeed(promptSuggestions) }),
   });
   const emitted = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
   yield* runtime.events.pipe(
@@ -686,6 +692,47 @@ const startTurn = Effect.fnUntraced(function* (
 });
 
 describe("PiAdapterV2", () => {
+  it.effect.each([true, false] as const)(
+    "samples a prompt suggestion after a completed turn only when enabled (%s)",
+    (enabled) =>
+      Effect.gen(function* () {
+        const fake = yield* makeFakePi;
+        const { runtime, takeEvent } = yield* openRuntime(
+          fake,
+          "default",
+          THREAD_ID,
+          SESSION_ID,
+          undefined,
+          undefined,
+          undefined,
+          enabled,
+        );
+        const providerThread = yield* runtime.ensureThread({
+          threadId: THREAD_ID,
+          modelSelection: modelSelection("default"),
+          runtimePolicy,
+        });
+        yield* startTurn(runtime, providerThread, "default", [], "First");
+        yield* fake.takeRequest("prompt");
+        yield* fake.emit({ type: "agent_start" });
+        yield* fake.emit({ type: "agent_end", messages: [], willRetry: false });
+        yield* fake.emit({ type: "agent_settled" });
+        yield* takeEvent((event) => event.type === "turn.terminal");
+        if (!enabled) {
+          assert.isFalse(
+            fake.allRequests().some((request) => request["type"] === "sample_prompt_suggestion"),
+          );
+          return;
+        }
+        const suggestion = yield* takeEvent((event) => event.type === "prompt_suggestion.updated");
+        assert.deepInclude(suggestion, {
+          threadId: THREAD_ID,
+          runId: RunId.make(`run:${THREAD_ID}:1`),
+          text: "好，提交",
+        });
+      }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
+
   it.effect(
     "replaces keyed extension statuses while idle without producing conversation items",
     () =>
