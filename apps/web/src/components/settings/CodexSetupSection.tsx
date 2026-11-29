@@ -1,8 +1,8 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { m as resolveMessage } from "~/i18n/messages";
 import { useAtomValue } from "@effect/atom-react";
-import { AuthProvidersManageScope, ProviderDriverKind } from "@t3tools/contracts";
-import { readPreparedConnection, useEnvironmentScope } from "../../state/session";
+import { ProviderDriverKind } from "@t3tools/contracts";
+import { readPreparedConnection } from "../../state/session";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
@@ -49,7 +49,7 @@ import { Input } from "../ui/input";
 import { OpenAI } from "../Icons";
 import { RedactedSensitiveText } from "./RedactedSensitiveText";
 import { SettingsRow } from "./settingsLayout";
-import { AddCodexAccountDialog } from "./AddCodexAccountDialog";
+
 import { getOnboardingProviderState } from "../../onboarding/providerReadiness.logic";
 import { getProviderSummary } from "./providerStatus";
 import {
@@ -57,8 +57,6 @@ import {
   settleHandoffAuthorizationPage,
   settleProviderInstall,
 } from "./CodexSetupSection.logic";
-
-const noop = () => undefined;
 
 const isLoopbackUrl = (url: string | null) => url !== null && isLoopbackHost(new URL(url).hostname);
 
@@ -226,43 +224,6 @@ export function CodexSetupSection(props: CodexSetupSectionProps) {
       />
     );
   return content;
-}
-
-export function AddManagedCodexAccountDialog({
-  environmentId,
-  onClose,
-  onAccountCreated,
-}: {
-  readonly environmentId: EnvironmentId;
-  readonly onClose: () => void;
-  readonly onAccountCreated?:
-    | ((instanceId: ProviderInstanceId, displayName: string) => void)
-    | undefined;
-}) {
-  const canManageProviders = useEnvironmentScope(environmentId, AuthProvidersManageScope);
-  return (
-    <AddCodexAccountDialog
-      environmentId={environmentId}
-      onClose={onClose}
-      onAccountCreated={onAccountCreated}
-      renderSetup={(instanceId, provider) => (
-        <ManagedCodexSetup
-          key={instanceId}
-          environmentId={environmentId}
-          instanceId={instanceId}
-          provider={provider}
-          mode="managed"
-          enabled
-          readOnly={!canManageProviders}
-          autoStart
-          onAutoStartConsumed={noop}
-          onModeChange={noop}
-          onSignInCancelled={onClose}
-          allowExistingCli={false}
-        />
-      )}
-    />
-  );
 }
 
 function ManagedCodexSetup({
