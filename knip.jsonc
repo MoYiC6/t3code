@@ -171,11 +171,6 @@
       // Generated upstream protocol definitions are retained as a complete set.
       "ignoreIssues": { "src/_generated/**": ["exports", "types"] },
     },
-    "packages/effect-codex-app-server": {
-      "includeEntryExports": true,
-      "entry": ["test/fixtures/*.ts"],
-      "ignoreIssues": { "src/_generated/**": ["exports", "types"] },
-    },
     "packages/issue-tracker-linear": {
       // graphqlgen reads its config; the generated operations export every selection's class.
       "entry": ["graphql.config.ts"],

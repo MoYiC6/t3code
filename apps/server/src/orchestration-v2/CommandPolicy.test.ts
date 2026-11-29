@@ -13,9 +13,11 @@ import {
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 
-import { ClaudeProviderCapabilitiesV2 } from "./Adapters/ClaudeAdapterV2.ts";
-import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
 import * as CommandPolicy from "./CommandPolicy.ts";
+import {
+  TestProviderCapabilitiesV2,
+  TestSingleThreadProviderCapabilitiesV2,
+} from "./testkit/providerCapabilities.ts";
 
 const commandId = CommandId.make("command-policy-test");
 const threadId = ThreadId.make("command-policy-thread");
@@ -23,7 +25,7 @@ const activeRunId = RunId.make("command-policy-active-run");
 const activeAttemptId = RunAttemptId.make("command-policy-active-attempt");
 const userMessageId = MessageId.make("command-policy-user-message");
 
-const baseCapabilities: OrchestrationV2ProviderCapabilities = CodexProviderCapabilitiesV2;
+const baseCapabilities: OrchestrationV2ProviderCapabilities = TestProviderCapabilitiesV2;
 
 function capabilities(
   override: (current: OrchestrationV2ProviderCapabilities) => OrchestrationV2ProviderCapabilities,
@@ -274,28 +276,28 @@ layer("CommandPolicyV2", (it) => {
   it.effect.each([
     {
       provider: "codex",
-      capabilities: CodexProviderCapabilitiesV2,
+      capabilities: TestProviderCapabilitiesV2,
       hasNativeTurnBoundary: true,
       busyStrategy: "native_fork",
     },
     {
       provider: "codex without busy forks",
       capabilities: {
-        ...CodexProviderCapabilitiesV2,
-        threads: { ...CodexProviderCapabilitiesV2.threads, canForkWhileSourceRunning: undefined },
+        ...TestProviderCapabilitiesV2,
+        threads: { ...TestProviderCapabilitiesV2.threads, canForkWhileSourceRunning: undefined },
       },
       hasNativeTurnBoundary: true,
       busyStrategy: "portable_context",
     },
     {
       provider: "codex",
-      capabilities: CodexProviderCapabilitiesV2,
+      capabilities: TestProviderCapabilitiesV2,
       hasNativeTurnBoundary: false,
       busyStrategy: "portable_context",
     },
     {
       provider: "claudeAgent",
-      capabilities: ClaudeProviderCapabilitiesV2,
+      capabilities: TestSingleThreadProviderCapabilitiesV2,
       hasNativeTurnBoundary: false,
       busyStrategy: "native_fork",
     },

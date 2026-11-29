@@ -60,7 +60,6 @@ import * as DatabaseStorage from "../persistence/DatabaseStorage.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { LIVE_STREAM_MAX_ITEMS, LiveStreamBufferError } from "./LiveStreamBudget.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
-import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
 import * as CommandReceiptStore from "./CommandReceiptStore.ts";
 import * as EffectOutbox from "./EffectOutbox.ts";
 import * as EffectWorker from "./EffectWorker.ts";
@@ -74,6 +73,7 @@ import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ProjectStore from "./ProjectStore.ts";
 import * as ProviderRuntimeRecovery from "./ProviderRuntimeRecoveryService.ts";
 import * as TurnItemPositionStore from "./TurnItemPositionStore.ts";
+import { TestProviderCapabilitiesV2 } from "./testkit/providerCapabilities.ts";
 
 const workerStatements = vi.hoisted(
   (): Array<{ readonly readOnly: boolean; readonly sql: string }> => [],
@@ -833,7 +833,7 @@ it.effect.each([false, true])("groups shutdown commits with rollback=%s", (fail)
       status: "ready" as const,
       cwd: process.cwd(),
       model: modelSelection.model,
-      capabilities: CodexProviderCapabilitiesV2,
+      capabilities: TestProviderCapabilitiesV2,
       createdAt: now,
       updatedAt: now,
       lastError: null,
@@ -1345,7 +1345,7 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
         status: "ready" as const,
         cwd: "/workspace/first",
         model: modelSelection.model,
-        capabilities: CodexProviderCapabilitiesV2,
+        capabilities: TestProviderCapabilitiesV2,
         createdAt: now,
         updatedAt: now,
         lastError: null,

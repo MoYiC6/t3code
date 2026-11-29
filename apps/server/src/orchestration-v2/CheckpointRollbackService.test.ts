@@ -35,7 +35,6 @@ import * as ServerSettings from "../serverSettings.ts";
 import * as GitWorkflow from "../git/GitWorkflowService.ts";
 import { withTurnStartReservation, withWorkspaceLease } from "../workspace/workspaceLease.ts";
 import { ProviderWorkspaceMissingError } from "../provider/Errors.ts";
-import { resolveCodexRollbackTurnCount } from "./Adapters/CodexAdapterV2.ts";
 import * as CheckpointService from "./CheckpointService.ts";
 import * as CheckpointRollbackService from "./CheckpointRollbackService.ts";
 import * as ThreadCommandExecutor from "./ThreadCommandExecutor.ts";
@@ -839,8 +838,8 @@ const seedRollbackHistory = Effect.gen(function* () {
           open: () =>
             Effect.succeed({
               rollbackThread: (input: ProviderAdapter.ProviderAdapterV2RollbackThreadInput) =>
-                Effect.gen(function* () {
-                  rollbackCounts.push(yield* resolveCodexRollbackTurnCount(input));
+                Effect.sync(() => {
+                  rollbackCounts.push(rollbackTurnCount(input));
                   return { providerThread: input.providerThread };
                 }),
             } as never),
@@ -877,6 +876,24 @@ const seedRollbackHistory = Effect.gen(function* () {
     committed,
   };
 });
+
+// How many terminal turns after the target an adapter would undo.
+function rollbackTurnCount(input: ProviderAdapter.ProviderAdapterV2RollbackThreadInput): number {
+  const terminal = input.providerThreadTurns.filter(
+    (turn) =>
+      turn.nativeTurnRef !== null &&
+      (turn.status === "completed" ||
+        turn.status === "interrupted" ||
+        turn.status === "failed" ||
+        turn.status === "cancelled"),
+  );
+  if (input.target.type === "thread_start") return terminal.length;
+  const target = input.target.providerTurn;
+  const boundary = input.providerThreadTurns.find((turn) => turn.id === target.id);
+  return boundary === undefined
+    ? -1
+    : terminal.filter((turn) => turn.ordinal > boundary.ordinal).length;
+}
 
 const layerProjections = ProjectionStore.layer.pipe(
   Layer.provide(NodeCrypto.layerDigest),

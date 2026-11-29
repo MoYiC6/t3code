@@ -55,11 +55,3 @@ export function assertPlanQuestionsOutput(
   assertPlanQuestionsOutputBase(result, transcript);
   assertPlanQuestionId(result, transcript, "schema_vs_ui_flexibility");
 }
-
-export function assertCodexPlanQuestionsOutput(
-  result: OrchestratorV2ScenarioResult,
-  transcript: ProviderReplayTranscript,
-) {
-  assertPlanQuestionsOutputBase(result, transcript);
-  assertPlanQuestionId(result, transcript, "schema_preference");
-}
