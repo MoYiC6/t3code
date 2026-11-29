@@ -8843,7 +8843,7 @@
   "f172d7e5deb24f75": "Behaltene übersprungene Läufe auf Standard zurücksetzen",
   "ba94015389f327bc": "Behaltene übersprungene Läufe",
   "d52b3d6bf9f2a013": "Gemischt",
-  "13e86eb5d8287a71": "Nach einer Claude- oder Codex-Runde eine vorhergesagte nächste Nachricht im leeren Eingabefeld anzeigen. Tab übernimmt sie. Jede ist eine zusätzliche gecachte Anfrage in deinem Tarif. Erfordert Codex 0.165+. Claude-Threads werden nach einem Neustart aktualisiert.",
+  "bc35bbc10a4a474b": "Zeigt nach einem Pi-Durchlauf eine vorhergesagte nächste Nachricht im leeren Eingabefeld. Tab übernimmt sie. Jede Vorhersage ist eine zusätzliche zwischengespeicherte Anfrage in deinem Tarif.",
   "d4b2a2ec812aafb0": "Nächsten Prompt vorschlagen",
   "298c7150a7621c80": "Simlock-Geräte-Hosts",
   "67937aa49179285e": "Auf einem Mac neue Worktrees aus einem im T3-Home-Ordner zwischengespeicherten Checkout klonen, statt jede Datei zu schreiben. Verwendet den normalen Git-Checkout, wenn das nicht geht. Beim Ausschalten wird der Cache gelöscht.",
