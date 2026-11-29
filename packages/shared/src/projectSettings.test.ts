@@ -74,7 +74,7 @@ describe("resolveProjectSettings", () => {
   });
 
   it("honours the aggregate's own fields only until the server has folded them", () => {
-    const aggregateModel = createModelSelection(ProviderInstanceId.make("codex"), "gpt-5.5");
+    const aggregateModel = createModelSelection(ProviderInstanceId.make("pi"), "openai/gpt-5.5");
     const project = {
       defaultModelSelection: aggregateModel,
       defaultThreadEnvMode: "local" as const,
@@ -149,41 +149,37 @@ describe("resolveProjectSettings", () => {
   );
 
   it("moves text generation off an instance the project turned off", () => {
-    const codex = ProviderInstanceId.make("codex");
+    const piWork = ProviderInstanceId.make("pi_work");
     const settings = {
       ...DEFAULT_SERVER_SETTINGS,
-      textGenerationModelSelection: createModelSelection(codex, "gpt-5"),
+      textGenerationModelSelection: createModelSelection(piWork, "default"),
+      providerInstances: { [piWork]: { driver: ProviderDriverKind.make("pi"), config: {} } },
       projectSettingsOverrides: {
-        [projectId]: { providerInstances: { [codex]: { enabled: false } } },
+        [projectId]: { providerInstances: { [piWork]: { enabled: false } } },
       },
     };
     expect(
       resolveProjectSettings(settings, projectId).settings.textGenerationModelSelection.instanceId,
-    ).toBe(ProviderInstanceId.make("claudeAgent"));
+    ).toBe(ProviderInstanceId.make("pi"));
     expect(
       resolveProjectSettings(settings, otherProjectId).settings.textGenerationModelSelection,
     ).toEqual(settings.textGenerationModelSelection);
   });
 
   it("falls back to a configured instance when every built-in one is off for the project", () => {
-    const codex = ProviderInstanceId.make("codex");
-    const codexWork = ProviderInstanceId.make("codex_work");
+    const pi = ProviderInstanceId.make("pi");
+    const piWork = ProviderInstanceId.make("pi_work");
     const settings = {
       ...DEFAULT_SERVER_SETTINGS,
-      textGenerationModelSelection: createModelSelection(codex, "gpt-5"),
-      providerInstances: { [codexWork]: { driver: ProviderDriverKind.make("codex"), config: {} } },
+      textGenerationModelSelection: createModelSelection(pi, "default"),
+      providerInstances: { [piWork]: { driver: ProviderDriverKind.make("pi"), config: {} } },
       projectSettingsOverrides: {
-        [projectId]: {
-          providerInstances: {
-            [codex]: { enabled: false },
-            [ProviderInstanceId.make("claudeAgent")]: { enabled: false },
-          },
-        },
+        [projectId]: { providerInstances: { [pi]: { enabled: false } } },
       },
     };
     expect(
       resolveProjectSettings(settings, projectId).settings.textGenerationModelSelection.instanceId,
-    ).toBe(codexWork);
+    ).toBe(piWork);
   });
 });
 

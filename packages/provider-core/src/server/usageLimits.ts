@@ -3,8 +3,6 @@ import type {
   ServerProviderUsageLimits,
   ServerProviderUsageWindow,
 } from "@t3tools/contracts";
-import * as DateTime from "effect/DateTime";
-import * as Effect from "effect/Effect";
 
 const WINDOW_KIND_ORDER: Record<ServerProviderUsageWindow["kind"], number> = {
   session: 0,
@@ -13,7 +11,7 @@ const WINDOW_KIND_ORDER: Record<ServerProviderUsageWindow["kind"], number> = {
   other: 3,
 };
 
-export function clampPercent(value: number): number {
+function clampPercent(value: number): number {
   return Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : 0;
 }
 
@@ -32,21 +30,6 @@ export function makeUsageLimits(input: {
   readonly windows: Iterable<ServerProviderUsageWindow>;
 }): ServerProviderUsageLimits {
   return { checkedAt: input.checkedAt, windows: sortWindows(input.windows) };
-}
-
-export function makeUnavailableUsageLimits(input: {
-  readonly checkedAt: string;
-  readonly reason: "unsupported" | "probeFailed";
-  readonly message?: string;
-}): ServerProviderUsageLimits {
-  return {
-    checkedAt: input.checkedAt,
-    windows: [],
-    unavailable: {
-      reason: input.reason,
-      ...(input.message ? { message: input.message } : {}),
-    },
-  };
 }
 
 export function applyUsageLimitsUpdate(input: {
@@ -131,16 +114,3 @@ export function resolveUsageLimitsAfterProbe(input: {
   }
   return probed;
 }
-
-/** What a provider reports when its limits need the user's usage access first. */
-export const needsUsageAccessLimits: Effect.Effect<ServerProviderUsageLimits> = Effect.map(
-  DateTime.now,
-  (now) => ({ checkedAt: DateTime.formatIso(now), windows: [], needsUsageAccess: true }),
-);
-
-/** Runs a limits read that opens the provider's own sign-in files only once the user allows usage access. */
-export const withUsageAccess = <E, R>(
-  usageAccess: Effect.Effect<boolean>,
-  read: Effect.Effect<ServerProviderUsageLimits, E, R>,
-): Effect.Effect<ServerProviderUsageLimits, E, R> =>
-  Effect.flatMap(usageAccess, (allowed) => (allowed ? read : needsUsageAccessLimits));

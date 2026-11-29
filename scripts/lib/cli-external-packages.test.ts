@@ -98,7 +98,10 @@ it.layer(NodeServices.layer)("external package dependency closure", (it) => {
       const installed = yield* readInstalledPackages;
       const violations: string[] = [];
       const seen = new Set<string>();
-      const queue = [...installed.keys()].filter(isRuntimeExternal);
+      // The closure only matters for the Windows WSL unpack; this macOS-only build stages Pi whole.
+      const queue = [...installed.keys()].filter(
+        (name) => isRuntimeExternal(name) && !name.startsWith("@earendil-works/"),
+      );
 
       for (const name of queue) {
         if (seen.has(name)) continue;

@@ -1,4 +1,4 @@
-import { T, msg, useGT } from "gt-react";
+import { msg, useGT } from "gt-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { m, type MessageResolver } from "~/i18n/messages";
 import {
@@ -9,24 +9,16 @@ import {
 import { type TimestampFormat } from "@t3tools/contracts/settings";
 import { deadlineStore } from "@t3tools/client-runtime/clock";
 import { limitRecoveryOwnsSnooze } from "@t3tools/client-runtime/state/thread-execution";
-import {
-  CHATGPT_USAGE_LIMIT_CODE,
-  CHATGPT_WORKSPACE_USAGE_LIMIT_CODE,
-} from "@t3tools/shared/usageLimits";
 import { GaugeIcon } from "lucide-react";
 import { useState } from "react";
 import { useDeadlinePassed } from "../../hooks/useDeadline";
-import { OpenAI } from "../Icons";
-import { ChatGptUsageButton } from "../settings/ChatGptUsageButton";
-import { Button, InlineButton } from "../ui/button";
+import { InlineButton } from "../ui/button";
 import { formatUpcomingTimestamp } from "../../timestampFormat";
 import { toastManager } from "../ui/toast";
 import type { ComposerBannerStackItem } from "./ComposerBannerStack";
-import { copyAdminRequest } from "./ThreadErrorBanner";
 
 type RecoveryProps = {
   runId: RunId;
-  errorCode: string | null;
   resetAt: string | null;
   stoppedAt: string;
   settled: boolean;
@@ -87,14 +79,12 @@ export function usageLimitRecoveryBannerItem(
   props: RecoveryProps,
   resolve: MessageResolver = m,
 ): ComposerBannerStackItem {
-  const { runId, errorCode, resetAt, timestampFormat } = props;
+  const { runId, resetAt, timestampFormat } = props;
   const { canSchedule, resumes, displayAt } = limitRecoveryScheduleState(props);
   const resetAtMs = parseEpochMs(resetAt);
   const displayAtMs = parseEpochMs(displayAt);
   const resetPassed = props.resetPassed ?? (resetAtMs !== null && resetAtMs <= Date.now());
   const displayPassed = props.displayPassed ?? (displayAtMs !== null && displayAtMs <= Date.now());
-  const workspaceLimit = errorCode === CHATGPT_WORKSPACE_USAGE_LIMIT_CODE;
-  const chatGptLimit = workspaceLimit || errorCode === CHATGPT_USAGE_LIMIT_CODE;
   const recoveryActions = canSchedule ? (
     <RecoveryActions key={`${runId}:${resetAt}`} {...props} />
   ) : null;
@@ -111,41 +101,14 @@ export function usageLimitRecoveryBannerItem(
           ? resolve(msg("Reset {time}", { time: formattedTime }))
           : resolve(msg("Resets {time}", { time: formattedTime }))
       : resolve(msg("Reset time unavailable; retry manually"));
-  if (!chatGptLimit) {
-    return {
-      id: `usage-limit-recovery:${runId}`,
-      variant: "warning",
-      group: "environment",
-      icon: <GaugeIcon />,
-      title: resolve(msg("Usage limit reached")),
-      description: resetDescription,
-      actions: recoveryActions,
-    };
-  }
-  // OpenAI's partner guidelines specify this ChatGPT notice and its actions.
   return {
     id: `usage-limit-recovery:${runId}`,
     variant: "warning",
     group: "environment",
-    icon: <OpenAI aria-hidden="true" />,
-    title: resolve(msg("ChatGPT usage limit reached")),
-    description: workspaceLimit
-      ? resolve(
-          msg("You've reached your workspace's limit for using your ChatGPT plan in other apps."),
-        )
-      : resetDescription,
-    actions: (
-      <>
-        {recoveryActions}
-        {workspaceLimit ? (
-          <Button size="xs" variant="ghost" onClick={copyAdminRequest}>
-            <T>Copy request for admin</T>
-          </Button>
-        ) : (
-          <ChatGptUsageButton size="xs" variant="ghost" />
-        )}
-      </>
-    ),
+    icon: <GaugeIcon />,
+    title: resolve(msg("Usage limit reached")),
+    description: resetDescription,
+    actions: recoveryActions,
   };
 }
 

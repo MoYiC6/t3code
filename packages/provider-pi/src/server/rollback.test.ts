@@ -27,6 +27,9 @@ import * as TestClock from "effect/testing/TestClock";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import { makePiAdapterV2, PI_PROVIDER } from "./adapter.ts";
 
+// These tests drive fake `pi --mode rpc` child processes.
+process.env["T3_PI_TRANSPORT"] = "rpc";
+
 const layerTest = Layer.mergeAll(
   NodeServices.layer,
   IdAllocator.layer,

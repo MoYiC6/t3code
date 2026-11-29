@@ -24,7 +24,6 @@ import {
   exhaustedUsageWindow,
   paceOf,
   paceRemainingPercent,
-  usesChatGptSharing,
   resolveNewThreadModelSelection,
 } from "./usageLimits.ts";
 import { collectLimitNotices } from "./usageLimitsCopy.ts";
@@ -2063,21 +2062,5 @@ describe("external usage settings", () => {
     ).toEqual([
       "Desktop · hub · claude-tg@example.com: The provider refused the hub request (HTTP 429).",
     ]);
-  });
-});
-
-describe("ChatGPT sharing presentation", () => {
-  it("requires verified sharing metadata rather than the Codex driver or login type", () => {
-    const codex = provider({ auth: { status: "authenticated", type: "chatgpt" } });
-    expect(usesChatGptSharing(codex)).toBe(false);
-    expect(
-      usesChatGptSharing({ ...codex, auth: { ...codex.auth, subscriptionSharing: true } }),
-    ).toBe(true);
-    expect(
-      usesChatGptSharing({
-        ...codex,
-        auth: { status: "unauthenticated", subscriptionSharing: true },
-      }),
-    ).toBe(false);
   });
 });

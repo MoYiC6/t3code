@@ -7,7 +7,6 @@ import { assert, it } from "@effect/vitest";
 import * as NetService from "@t3tools/shared/Net";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
-import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import { Command } from "effect/cli";
@@ -22,9 +21,6 @@ import {
 
 const hooks = vi.hoisted(() => ({
   importsAttempted: [] as string[],
-  historyImportStarted: Promise.withResolvers<void>(),
-  releaseHistoryImport: Promise.withResolvers<void>(),
-  runClaudeHistoryWorker: vi.fn(async () => {}),
 }));
 
 vi.mock("../server.ts", () => {
@@ -35,13 +31,6 @@ vi.mock("../orchestration-v2/runtimeLayer.ts", () => {
   hooks.importsAttempted.push("runtimeLayer");
   throw new Error("runtime import failed");
 });
-vi.mock("../claudeHistoryWorker.ts", async () => {
-  hooks.importsAttempted.push("claudeHistoryWorker");
-  hooks.historyImportStarted.resolve();
-  await hooks.releaseHistoryImport.promise;
-  return { runClaudeHistoryWorker: hooks.runClaudeHistoryWorker };
-});
-
 const layerCliRuntime = Layer.mergeAll(NodeServices.layer, NetService.layer);
 const runCli = (args: ReadonlyArray<string>) =>
   Command.runWith(cli, { version: "0.0.0" })(args).pipe(Effect.provide(layerCliRuntime));
@@ -150,26 +139,6 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("CLI deferred imp
       assert.isTrue(Exit.isSuccess(exit));
       assert.equal(mutations, 1);
       assert.deepEqual(hooks.importsAttempted, []);
-    }),
-  );
-
-  it.effect("never starts the history worker after an interrupted import", () =>
-    Effect.gen(function* () {
-      const history = yield* runCli(["__claude-history", "getSessionMessages", "session"]).pipe(
-        Effect.forkChild,
-      );
-      yield* Effect.promise(() => hooks.historyImportStarted.promise);
-      yield* Fiber.interrupt(history);
-      hooks.releaseHistoryImport.resolve();
-      yield* Effect.promise(() => import("../claudeHistoryWorker.ts"));
-      assert.equal(hooks.runClaudeHistoryWorker.mock.calls.length, 0);
-
-      yield* runCli(["__claude-history", "getSessionMessages", "session"]);
-      yield* runCli(["__claude-history", "forkSession", "session", '{"dir":"/repo"}']);
-      assert.deepEqual(hooks.runClaudeHistoryWorker.mock.calls, [
-        ["getSessionMessages", "session", undefined],
-        ["forkSession", "session", '{"dir":"/repo"}'],
-      ]);
     }),
   );
 });

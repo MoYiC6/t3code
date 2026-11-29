@@ -14,6 +14,9 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import { checkPiProviderStatus } from "./status.ts";
 
+// These tests drive fake `pi --mode rpc` child processes.
+process.env["T3_PI_TRANSPORT"] = "rpc";
+
 const encoder = new TextEncoder();
 const decodeRpcRequest = Schema.decodeSync(
   Schema.fromJsonString(Schema.Struct({ id: Schema.String, type: Schema.String })),

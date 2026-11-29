@@ -17,9 +17,9 @@ const settings = Schema.decodeSync(ServerSettings)({
         { name: "OTHER_TOKEN", value: "", secret: work },
       ],
     },
-    codex_plain: {
-      driver: "codex",
-      environment: [{ name: "CODEX_TOKEN", value: "", secret: personal("op://c/env") }],
+    pi_plain: {
+      driver: "pi",
+      environment: [{ name: "PI_TOKEN", value: "", secret: personal("op://c/env") }],
     },
   },
   sourceControlHosts: {
@@ -48,7 +48,7 @@ it.each([
     "personal",
     [
       "Antigravity Work · API_TOKEN",
-      "Codex · CODEX_TOKEN",
+      "Pi · PI_TOKEN",
       "GitHub · github.com",
       "https://hub.test · Management Key",
       "Expo Simulators · Access Token",

@@ -41,10 +41,6 @@ import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
 import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterRegistry.ts";
 import * as ThreadCommandExecutor from "../orchestration-v2/ThreadCommandExecutor.ts";
-import {
-  CLAUDE_MODEL_SELECTION,
-  CODEX_MODEL_SELECTION,
-} from "../orchestration-v2/testkit/fixtures/shared.ts";
 import * as ProviderSessionRuntime from "../persistence/ProviderSessionRuntime.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ServerSettings from "../serverSettings.ts";
@@ -67,10 +63,12 @@ const persistence = Layer.mergeAll(
   ProjectionMaintenance.layer.pipe(Layer.provide(SqlitePersistence.layerMemory)),
 );
 
+const PI_MODEL_SELECTION = { instanceId: ProviderInstanceId.make("pi"), model: "default" };
+
 function candidate(
-  modelSelection: typeof CODEX_MODEL_SELECTION,
+  modelSelection: typeof PI_MODEL_SELECTION,
   providerSessionId: string,
-  provider: AgentSessionSource = "codex",
+  provider: AgentSessionSource = "pi",
 ) {
   const providerInstanceId = modelSelection.instanceId;
   return {
@@ -104,11 +102,8 @@ function candidate(
   } satisfies AgentSessionScanner.AgentSessionRecentThread;
 }
 
-const PI_MODEL_SELECTION = { instanceId: ProviderInstanceId.make("pi"), model: "default" };
-
 // Pi threads are owned by their session file path, not the session UUID.
-const nativeId = ({ source }: ReturnType<typeof candidate>) =>
-  source.provider === "pi" ? source.filePath : source.providerSessionId;
+const nativeId = ({ source }: ReturnType<typeof candidate>) => source.filePath;
 
 function importId(source: ReturnType<typeof candidate>) {
   return ThreadId.make(
@@ -287,6 +282,10 @@ const makeImporter = Effect.fn(function* (
   const importer = Context.get(context, AgentSessionImporter.AgentSessionImporter);
   return {
     run: importer.importRecentAgentThreads({ projectId }),
+    sync: importer.importRecentAgentThreads(
+      { projectId },
+      { restoreDeleted: false, settle: false },
+    ),
     importNativeHistory: importer.importNativeHistory,
     published,
   };
@@ -299,14 +298,10 @@ it.effect(
       const projections = yield* ProjectionStore.ProjectionStoreV2;
       const events = yield* EventStore.EventStoreV2;
       const runtimes = yield* ProviderSessionRuntime.ProviderSessionRuntimeRepository;
-      const active = candidate(CODEX_MODEL_SELECTION, "active");
-      const archived = candidate(
-        CLAUDE_MODEL_SELECTION,
-        "020e7f00-dce6-406b-8ec6-ed90498945d6",
-        "claudeAgent",
-      );
-      const deleted = candidate(CODEX_MODEL_SELECTION, "deleted");
-      const ownedPi = candidate(PI_MODEL_SELECTION, "owned-pi", "pi");
+      const active = candidate(PI_MODEL_SELECTION, "active");
+      const archived = candidate(PI_MODEL_SELECTION, "020e7f00-dce6-406b-8ec6-ed90498945d6");
+      const deleted = candidate(PI_MODEL_SELECTION, "deleted");
+      const ownedPi = candidate(PI_MODEL_SELECTION, "owned-pi");
       const owners = [
         yield* seedOwner(active),
         yield* seedOwner(archived, "archived"),
@@ -317,14 +312,13 @@ it.effect(
         projections.getThreadRecords(id, ["providerThreads"]),
       );
       const otherInstance = candidate(
-        { ...CLAUDE_MODEL_SELECTION, instanceId: ProviderInstanceId.make("claude-other") },
+        { ...PI_MODEL_SELECTION, instanceId: ProviderInstanceId.make("pi-other") },
         archived.source.providerSessionId,
-        "claudeAgent",
       );
-      const unowned = candidate(CODEX_MODEL_SELECTION, "unowned");
+      const unowned = candidate(PI_MODEL_SELECTION, "unowned");
       unowned.thread.omittedMessageCount = 1;
       unowned.worktree = { path: "/workspace/project/.claude/worktrees/feat", branch: "feat" };
-      const unownedPi = candidate(PI_MODEL_SELECTION, "unowned-pi", "pi");
+      const unownedPi = candidate(PI_MODEL_SELECTION, "unowned-pi");
       const importer = yield* makeImporter([
         active,
         archived,
@@ -382,10 +376,7 @@ it.effect(
         expect(records.providerThreads[0]?.nativeThreadRef?.nativeId).toBe(nativeId(source));
         expect(Option.getOrThrow(yield* runtimes.getByThreadId({ threadId }))).toMatchObject({
           providerInstanceId: source.source.providerInstanceId,
-          resumeCursor:
-            source.source.provider === "claudeAgent"
-              ? { threadId, resume: source.source.providerSessionId }
-              : { threadId: nativeId(source) },
+          resumeCursor: { threadId: nativeId(source) },
           runtimePayload: {
             cwd: source.worktree?.path ?? "/workspace/project",
             importedTranscripts: [source.source],
@@ -399,13 +390,13 @@ it.effect("tolerates a missing transcript owner but propagates failed ownership 
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     const runtimes = yield* ProviderSessionRuntime.ProviderSessionRuntimeRepository;
-    const source = candidate(CODEX_MODEL_SELECTION, "ownership-read");
+    const source = candidate(PI_MODEL_SELECTION, "ownership-read");
     const threadId = importId(source);
     yield* runtimes.upsert({
       threadId: ThreadId.make("missing-owner"),
-      providerName: "codex",
+      providerName: "pi",
       providerInstanceId: source.source.providerInstanceId,
-      adapterKey: "codex",
+      adapterKey: "pi",
       runtimeMode: "full-access",
       status: "stopped",
       lastSeenAt: timestamp,
@@ -436,7 +427,7 @@ it.effect("rechecks ownership after the import reaches the commit transaction", 
   Effect.gen(function* () {
     const enteringTransaction = yield* Deferred.make<void>();
     const continueTransaction = yield* Deferred.make<void>();
-    const source = candidate(CODEX_MODEL_SELECTION, "claimed-during-import");
+    const source = candidate(PI_MODEL_SELECTION, "claimed-during-import");
     const importer = yield* makeImporter(
       [source],
       Deferred.succeed(enteringTransaction, undefined).pipe(
@@ -472,7 +463,7 @@ it.effect(
       const events = yield* EventStore.EventStoreV2;
       const projections = yield* ProjectionStore.ProjectionStoreV2;
       const runtimes = yield* ProviderSessionRuntime.ProviderSessionRuntimeRepository;
-      const source = candidate(CODEX_MODEL_SELECTION, "retry");
+      const source = candidate(PI_MODEL_SELECTION, "retry");
       const threadId = importId(source);
       const importer = yield* makeImporter([source]);
       yield* sql`CREATE TEMP TRIGGER fail_import BEFORE INSERT ON orchestration_events WHEN NEW.event_type = 'message.updated' BEGIN SELECT RAISE(ABORT, 'test publication failure'); END`;
@@ -502,7 +493,7 @@ it.effect(
       ).toEqual(["Fix it", "Fixed"]);
       expect(Option.getOrThrow(yield* runtimes.getByThreadId({ threadId }))).toMatchObject({
         providerInstanceId: source.source.providerInstanceId,
-        resumeCursor: { threadId: source.source.providerSessionId },
+        resumeCursor: { threadId: nativeId(source) },
         runtimePayload: { importedTranscripts: [source.source] },
       });
     }).pipe(Effect.scoped, Effect.provide(persistence)),
@@ -512,12 +503,8 @@ it.effect("counts only new threads when re-importing cached and recovered transc
   Effect.gen(function* () {
     const events = yield* EventStore.EventStoreV2;
     const runtimes = yield* ProviderSessionRuntime.ProviderSessionRuntimeRepository;
-    const cached = candidate(
-      CLAUDE_MODEL_SELECTION,
-      "020e7f00-dce6-406b-8ec6-ed90498945d6",
-      "claudeAgent",
-    );
-    const recovered = candidate(CODEX_MODEL_SELECTION, "recovered");
+    const cached = candidate(PI_MODEL_SELECTION, "020e7f00-dce6-406b-8ec6-ed90498945d6");
+    const recovered = candidate(PI_MODEL_SELECTION, "recovered");
     const initial = yield* makeImporter([cached, recovered]);
     expect(yield* initial.run).toEqual({ importedCount: 2, skippedCount: 0 });
     const before = yield* events.read({ threadId: importId(recovered) }).pipe(Stream.runCollect);
@@ -525,7 +512,7 @@ it.effect("counts only new threads when re-importing cached and recovered transc
     recovered.source.size += 100;
     recovered.source.mtimeMs += 1;
     const duplicate = { ...recovered.source, filePath: "/tmp/duplicate.jsonl" };
-    const fresh = candidate(CODEX_MODEL_SELECTION, "fresh");
+    const fresh = candidate(PI_MODEL_SELECTION, "fresh");
     const repeated = yield* makeImporter([
       { _tag: "AlreadyImported", source: cached.source },
       recovered,
@@ -556,14 +543,14 @@ it.effect("certifies new native history only with its messages after a partial i
     const sql = yield* SqlClient.SqlClient;
     const projections = yield* ProjectionStore.ProjectionStoreV2;
     const runtimes = yield* ProviderSessionRuntime.ProviderSessionRuntimeRepository;
-    const original = candidate(CODEX_MODEL_SELECTION, "partial-retry");
+    const original = candidate(PI_MODEL_SELECTION, "partial-retry");
     const threadId = importId(original);
     const importer = yield* makeImporter([original]);
     yield* sql`CREATE TEMP TRIGGER fail_runtime BEFORE INSERT ON provider_session_runtime BEGIN SELECT RAISE(ABORT, 'test runtime failure'); END`;
     expect(yield* importer.run).toEqual({ importedCount: 0, skippedCount: 1 });
     yield* sql`DROP TRIGGER fail_runtime`;
     expect(yield* runtimes.list()).toEqual([]);
-    const continued = candidate(CODEX_MODEL_SELECTION, original.source.providerSessionId);
+    const continued = candidate(PI_MODEL_SELECTION, original.source.providerSessionId);
     continued.source.size = 200;
     continued.source.mtimeMs = 3;
     continued.thread.messages.push(
@@ -589,22 +576,14 @@ it.effect("does not record a changed transcript as imported without its new mess
   Effect.gen(function* () {
     const projections = yield* ProjectionStore.ProjectionStoreV2;
     const runtimes = yield* ProviderSessionRuntime.ProviderSessionRuntimeRepository;
-    const first = candidate(
-      CLAUDE_MODEL_SELECTION,
-      "6f1c2a7e-3b4d-4e5f-9a8b-1c2d3e4f5a6b",
-      "claudeAgent",
-    );
+    const first = candidate(PI_MODEL_SELECTION, "6f1c2a7e-3b4d-4e5f-9a8b-1c2d3e4f5a6b");
     const threadId = importId(first);
     expect(yield* (yield* makeImporter([first])).run).toEqual({
       importedCount: 1,
       skippedCount: 0,
     });
 
-    const continued = candidate(
-      CLAUDE_MODEL_SELECTION,
-      first.source.providerSessionId,
-      "claudeAgent",
-    );
+    const continued = candidate(PI_MODEL_SELECTION, first.source.providerSessionId);
     continued.source.size = 200;
     continued.source.mtimeMs = 3;
     continued.thread.messages.push(
@@ -629,20 +608,12 @@ it.effect("does not record a changed transcript as imported without its new mess
 it.effect("re-import brings a continued transcript into an import thread with no runs", () =>
   Effect.gen(function* () {
     const projections = yield* ProjectionStore.ProjectionStoreV2;
-    const first = candidate(
-      CLAUDE_MODEL_SELECTION,
-      "7a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
-      "claudeAgent",
-    );
+    const first = candidate(PI_MODEL_SELECTION, "7a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d");
     const threadId = importId(first);
     yield* (yield* makeImporter([first])).run;
     expect((yield* projections.getThreadRecords(threadId, ["runs"])).runs).toEqual([]);
 
-    const continued = candidate(
-      CLAUDE_MODEL_SELECTION,
-      first.source.providerSessionId,
-      "claudeAgent",
-    );
+    const continued = candidate(PI_MODEL_SELECTION, first.source.providerSessionId);
     continued.source.size = 200;
     continued.source.mtimeMs = 3;
     continued.thread.messages.push(
@@ -663,11 +634,7 @@ it.effect("re-import brings back a deleted import thread with its continued tran
   Effect.gen(function* () {
     const projections = yield* ProjectionStore.ProjectionStoreV2;
     const sink = yield* EventSink.EventSinkV2;
-    const first = candidate(
-      CLAUDE_MODEL_SELECTION,
-      "8b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e",
-      "claudeAgent",
-    );
+    const first = candidate(PI_MODEL_SELECTION, "8b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e");
     const threadId = importId(first);
     yield* (yield* makeImporter([first])).run;
     const { thread } = yield* projections.getThreadRecords(threadId, []);
@@ -683,11 +650,7 @@ it.effect("re-import brings back a deleted import thread with its continued tran
         },
       ],
     });
-    const continued = candidate(
-      CLAUDE_MODEL_SELECTION,
-      first.source.providerSessionId,
-      "claudeAgent",
-    );
+    const continued = candidate(PI_MODEL_SELECTION, first.source.providerSessionId);
     continued.source.size = 200;
     continued.source.mtimeMs = 3;
     continued.thread.messages.push(
@@ -707,12 +670,66 @@ it.effect("re-import brings back a deleted import thread with its continued tran
   }).pipe(Effect.scoped, Effect.provide(persistence)),
 );
 
+it.effect("background sync imports sessions into the active list", () =>
+  Effect.gen(function* () {
+    const projections = yield* ProjectionStore.ProjectionStoreV2;
+    const synced = candidate(PI_MODEL_SELECTION, "0d5e6f7a-8b9c-4d0e-9f1a-3b4c5d6e7f8a");
+    yield* (yield* makeImporter([synced])).sync;
+    const { thread } = yield* projections.getThreadRecords(importId(synced), []);
+    expect({ settledOverride: thread.settledOverride, settledAt: thread.settledAt }).toEqual({
+      settledOverride: null,
+      settledAt: null,
+    });
+  }).pipe(Effect.scoped, Effect.provide(persistence)),
+);
+
+it.effect("background sync leaves a deleted import thread deleted", () =>
+  Effect.gen(function* () {
+    const projections = yield* ProjectionStore.ProjectionStoreV2;
+    const sink = yield* EventSink.EventSinkV2;
+    const first = candidate(PI_MODEL_SELECTION, "9c4d5e6f-7a8b-4c9d-8e0f-2a3b4c5d6e7f");
+    const threadId = importId(first);
+    yield* (yield* makeImporter([first])).run;
+    const { thread } = yield* projections.getThreadRecords(threadId, []);
+    yield* sink.write({
+      events: [
+        {
+          id: EventId.make(`${threadId}:deleted`),
+          type: "thread.deleted",
+          threadId,
+          providerInstanceId: thread.providerInstanceId,
+          occurredAt: now,
+          payload: { ...thread, deletedAt: now, updatedAt: now },
+        },
+      ],
+    });
+    const continued = candidate(PI_MODEL_SELECTION, first.source.providerSessionId);
+    continued.source.size = 200;
+    continued.source.mtimeMs = 3;
+    continued.thread.messages.push({
+      role: "user",
+      text: "Continue in the terminal",
+      createdAt: timestamp,
+    });
+
+    expect(yield* (yield* makeImporter([continued])).sync).toEqual({
+      importedCount: 0,
+      skippedCount: 0,
+    });
+    const after = yield* projections.getThreadRecords(threadId, ["messages"]);
+    expect({
+      deleted: after.thread.deletedAt !== null,
+      messages: after.messages.map((message) => message.text),
+    }).toEqual({ deleted: true, messages: ["Fix it", "Fixed"] });
+  }).pipe(Effect.scoped, Effect.provide(persistence)),
+);
+
 it.effect("a purge already under way leaves a re-imported deleted thread its history", () =>
   Effect.gen(function* () {
     const projections = yield* ProjectionStore.ProjectionStoreV2;
     const maintenance = yield* ProjectionMaintenance.ProjectionMaintenanceV2;
     const sink = yield* EventSink.EventSinkV2;
-    const session = candidate(CODEX_MODEL_SELECTION, "restored-during-purge");
+    const session = candidate(PI_MODEL_SELECTION, "restored-during-purge");
     const threadId = importId(session);
     yield* (yield* makeImporter([session])).run;
     const { thread } = yield* projections.getThreadRecords(threadId, []);
@@ -790,7 +807,7 @@ it.effect("re-import waits for a deleted thread's queued teardown before bringin
     const sql = yield* SqlClient.SqlClient;
     const projections = yield* ProjectionStore.ProjectionStoreV2;
     const sink = yield* EventSink.EventSinkV2;
-    const session = candidate(CODEX_MODEL_SELECTION, "teardown-pending");
+    const session = candidate(PI_MODEL_SELECTION, "teardown-pending");
     const threadId = importId(session);
     yield* (yield* makeImporter([session])).run;
     const { thread } = yield* projections.getThreadRecords(threadId, []);
@@ -835,7 +852,7 @@ it.effect("re-import leaves an import thread that has runs at its stored message
   Effect.gen(function* () {
     const projections = yield* ProjectionStore.ProjectionStoreV2;
     const sink = yield* EventSink.EventSinkV2;
-    const first = candidate(CODEX_MODEL_SELECTION, "continued-in-t3");
+    const first = candidate(PI_MODEL_SELECTION, "continued-in-t3");
     const threadId = importId(first);
     yield* (yield* makeImporter([first])).run;
     const { thread } = yield* projections.getThreadRecords(threadId, []);
@@ -866,7 +883,7 @@ it.effect("re-import leaves an import thread that has runs at its stored message
         },
       ],
     });
-    const continued = candidate(CODEX_MODEL_SELECTION, first.source.providerSessionId);
+    const continued = candidate(PI_MODEL_SELECTION, first.source.providerSessionId);
     continued.source.size = 200;
     continued.source.mtimeMs = 3;
     continued.thread.messages.push(
@@ -888,7 +905,7 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const projections = yield* ProjectionStore.ProjectionStoreV2;
-      const source = candidate(CODEX_MODEL_SELECTION, "native-history");
+      const source = candidate(PI_MODEL_SELECTION, "native-history");
       const threadId = yield* seedOwner(source);
       const resolved: Array<ProviderInstanceId> = [];
       const opened: Array<ProviderAdapter.ProviderAdapterV2OpenSessionInput> = [];
@@ -964,13 +981,10 @@ it.effect(
 
       failRead = false;
       expect(yield* importHistory).toBe(3);
-      expect(resolved).toEqual([
-        CODEX_MODEL_SELECTION.instanceId,
-        CODEX_MODEL_SELECTION.instanceId,
-      ]);
+      expect(resolved).toEqual([PI_MODEL_SELECTION.instanceId, PI_MODEL_SELECTION.instanceId]);
       expect(opened[1]).toMatchObject({
         threadId,
-        initialNativeThreadId: source.source.providerSessionId,
+        initialNativeThreadId: nativeId(source),
         runtimePolicy: { cwd: "/workspace/project" },
       });
       // Forks keep run-less history only for this origin.
@@ -998,7 +1012,7 @@ it.effect("releases the ACP import lock when a native session never answers", ()
   Effect.gen(function* () {
     const projections = yield* ProjectionStore.ProjectionStoreV2;
     const coordinator = yield* AcpRegistryRuntimeCoordinator.AcpRegistryRuntimeCoordinator;
-    const threadId = yield* seedOwner(candidate(CODEX_MODEL_SELECTION, "native-history-hang"));
+    const threadId = yield* seedOwner(candidate(PI_MODEL_SELECTION, "native-history-hang"));
     const opened = yield* Deferred.make<void>();
     let closed = false;
     // An agent that only resumes sessions and never answers its first session/resume.
@@ -1080,7 +1094,7 @@ const importDuringCommand = Effect.fn(function* (
 ) {
   const projections = yield* ProjectionStore.ProjectionStoreV2;
   const sink = yield* EventSink.EventSinkV2;
-  const threadId = yield* seedOwner(candidate(CODEX_MODEL_SELECTION, name));
+  const threadId = yield* seedOwner(candidate(PI_MODEL_SELECTION, name));
   const lock = yield* ThreadCommandExecutor.make;
   const loaded = yield* Deferred.make<void>();
   const importerCommitting = yield* Deferred.make<void>();
@@ -1202,7 +1216,7 @@ it.effect("imports under a policy ceiling in the project's default, kept under t
   Effect.gen(function* () {
     const projections = yield* ProjectionStore.ProjectionStoreV2;
     const runtimes = yield* ProviderSessionRuntime.ProviderSessionRuntimeRepository;
-    const source = candidate(CODEX_MODEL_SELECTION, "ceiling");
+    const source = candidate(PI_MODEL_SELECTION, "ceiling");
     const threadId = importId(source);
     const importer = yield* makeImporter(
       [source],
@@ -1241,25 +1255,28 @@ it.effect("repeated imports reach linked-worktree sessions behind the scan budge
     yield* fs.writeFileString(path.join(worktreeGitDir, "HEAD"), "ref: refs/heads/feature\n");
     yield* fs.writeFileString(path.join(worktree, ".git"), `gitdir: ${worktreeGitDir}\n`);
 
-    const claudeHome = path.join(root, "claude");
-    const codexHome = path.join(root, "codex");
-    const sessions = path.join(codexHome, "sessions", "2026", "09", "01");
+    const configHome = path.join(root, "config");
+    const piAgentDir = path.join(root, "pi-agent");
+    const sessions = path.join(piAgentDir, "sessions", "--worktree--");
     yield* fs.makeDirectory(sessions, { recursive: true });
     const nowMs = DateTime.toEpochMillis(now);
     yield* TestClock.setTime(nowMs);
     // One more session than the 100-transcript scan budget, all run in the linked worktree.
     for (let index = 0; index < 101; index++) {
-      const file = path.join(sessions, `rollout-${String(index).padStart(3, "0")}.jsonl`);
+      const file = path.join(sessions, `${String(index).padStart(3, "0")}.jsonl`);
       const records = [
-        { type: "session_meta", payload: { id: `session-${index}`, cwd: worktree } },
-        { type: "event_msg", payload: { type: "user_message", message: `Request ${index}` } },
+        { type: "session", version: 3, id: `session-${index}`, cwd: worktree },
         {
-          type: "response_item",
-          payload: {
-            type: "message",
-            role: "assistant",
-            content: [{ type: "output_text", text: "Done" }],
-          },
+          type: "message",
+          id: "e0",
+          parentId: null,
+          message: { role: "user", content: `Request ${index}` },
+        },
+        {
+          type: "message",
+          id: "e1",
+          parentId: "e0",
+          message: { role: "assistant", content: [{ type: "text", text: "Done" }] },
         },
       ];
       yield* fs.writeFileString(
@@ -1274,21 +1291,16 @@ it.effect("repeated imports reach linked-worktree sessions behind the scan budge
       AgentSessionScanner.layer.pipe(
         Layer.provide(
           Layer.mergeAll(
-            ServerConfig.layerTest(claudeHome, { prefix: "t3-import-budget-config-" }),
+            ServerConfig.layerTest(configHome, { prefix: "t3-import-budget-config-" }),
             ServerSettings.layerTest({
               providerInstances: {
-                [ProviderInstanceId.make("claudeAgent")]: {
-                  driver: ProviderDriverKind.make("claudeAgent"),
-                  config: { homePath: claudeHome },
-                },
-                [ProviderInstanceId.make("codex")]: {
-                  driver: ProviderDriverKind.make("codex"),
-                  config: { homePath: codexHome },
-                },
-                // Keeps the default Pi instance off the developer's real ~/.pi.
                 [ProviderInstanceId.make("pi")]: {
                   driver: ProviderDriverKind.make("pi"),
-                  enabled: false,
+                  enabled: true,
+                  environment: [
+                    { name: "PI_CODING_AGENT_DIR", value: piAgentDir, sensitive: false },
+                    { name: "PI_CODING_AGENT_SESSION_DIR", value: "", sensitive: false },
+                  ],
                   config: {},
                 },
               },
@@ -1311,7 +1323,7 @@ it.effect("repeated imports reach linked-worktree sessions behind the scan budge
     expect(yield* importer.run).toEqual({ importedCount: 1, skippedCount: 0 });
     const oldest = yield* ProjectionStore.ProjectionStoreV2.pipe(
       Effect.flatMap((projections) =>
-        projections.getThread(ThreadId.make("import:codex:session-100")),
+        projections.getThread(ThreadId.make("import:pi:session-100")),
       ),
     );
     expect(oldest.worktreePath).toBe(worktree);

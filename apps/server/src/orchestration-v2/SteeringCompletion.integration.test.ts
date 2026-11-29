@@ -37,7 +37,6 @@ import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
-import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
 import { DispatchModeLimit } from "./DispatchModeLimit.ts";
 import * as EffectWorker from "./EffectWorker.ts";
 import * as EffectOutbox from "./EffectOutbox.ts";
@@ -54,6 +53,7 @@ import { userFacingDispatchErrorMessage } from "./UserFacingErrors.ts";
 import { checkpointWorkspace } from "@t3tools/provider-testing/replayWorkspace";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
+import { TestProviderCapabilitiesV2 } from "./testkit/providerCapabilities.ts";
 
 const driver = ProviderDriverKind.make("codex");
 const instanceId = ProviderInstanceId.make("codex");
@@ -87,9 +87,9 @@ it.effect.each(
     const rejectSteer = yield* Deferred.make<void>();
     let steerCalls = 0;
     const capabilities = {
-      ...CodexProviderCapabilitiesV2,
+      ...TestProviderCapabilitiesV2,
       turns: {
-        ...CodexProviderCapabilitiesV2.turns,
+        ...TestProviderCapabilitiesV2.turns,
         supportsActiveSteering: timing !== "without native steering",
         activeSteeringInterruptsTools: timing === "with interrupting native steering",
       },
@@ -539,9 +539,9 @@ const nextTurnSelectionHarness = Effect.fn("nextTurnSelectionHarness")(function*
   const steeredSelections: Array<ModelSelection | undefined> = [];
   const interrupted: ProviderTurnId[] = [];
   const capabilities = {
-    ...CodexProviderCapabilitiesV2,
+    ...TestProviderCapabilitiesV2,
     turns: {
-      ...CodexProviderCapabilitiesV2.turns,
+      ...TestProviderCapabilitiesV2.turns,
       supportsActiveSteering: canSteer,
       supportsSteeringByInterruptRestart: canRestart,
       activeSteeringAcceptsAttachments: steeringAcceptsAttachments,
@@ -3231,7 +3231,7 @@ const claudeSelection = {
 const claudeAdapter: ProviderAdapter.ProviderAdapterV2["Service"] = {
   instanceId: claudeSelection.instanceId,
   driver: ProviderDriverKind.make("claudeAgent"),
-  getCapabilities: () => Effect.succeed(CodexProviderCapabilitiesV2),
+  getCapabilities: () => Effect.succeed(TestProviderCapabilitiesV2),
   planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" }),
   openSession: () => Effect.die("the Claude instance never starts a turn here"),
 };

@@ -14,7 +14,8 @@ import {
 import { parseGenericCliVersion } from "@t3tools/provider-core/server/snapshotProbe";
 import type { PiSettings } from "../settings.ts";
 
-import { makePiRpcConnection, piRecordField, piRecordString, resolvePiModelSlug } from "./rpc.ts";
+import { piRecordField, piRecordString, resolvePiModelSlug } from "./rpc.ts";
+import { makePiConnection } from "./sdk.ts";
 import { buildPiRpcLaunch, resolvePiLaunchArgs } from "./mcpInjection.ts";
 import * as TextGenerationOperations from "@t3tools/provider-core/server/textGenerationOperations";
 import { isPiThinkingLevel } from "./modelCapabilities.ts";
@@ -84,7 +85,7 @@ export const makePiTextGeneration = Effect.fn("makePiTextGeneration")(function* 
         // Background naming/content helpers must never mutate the workspace.
         disableTools: true,
       });
-      const connection = yield* makePiRpcConnection({
+      const connection = yield* makePiConnection({
         command: piSettings.binaryPath || "pi",
         args: launch.args,
         cwd,

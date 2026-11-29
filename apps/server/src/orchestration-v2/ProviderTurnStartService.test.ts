@@ -81,7 +81,6 @@ import * as ThreadCommandExecutor from "./ThreadCommandExecutor.ts";
 import * as ThreadManagementService from "./ThreadManagementService.ts";
 import * as ThreadTitleRegenerationService from "./ThreadTitleRegenerationService.ts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
-import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
 import * as ProjectionMaintenance from "./ProjectionMaintenance.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
@@ -91,6 +90,7 @@ import * as RunExecutionService from "./RunExecutionService.ts";
 import * as ProviderUsageAnalytics from "../telemetry/ProviderUsageAnalytics.ts";
 import * as RuntimePolicy from "./RuntimePolicy.ts";
 import * as TurnItemPositionStore from "./TurnItemPositionStore.ts";
+import { TestProviderCapabilitiesV2 } from "./testkit/providerCapabilities.ts";
 
 const isDomainEvent = Schema.is(OrchestrationV2DomainEvent);
 
@@ -496,7 +496,6 @@ function makeLocalCommandHarness(input: {
   readonly scheduledTaskId?: ScheduledTaskId;
   readonly logoutFailure?: string;
   readonly openFailure?: unknown;
-  readonly ensureThreadFailure?: unknown;
   readonly historyReadFailureAfterFallback?: unknown;
   readonly resumeFailure?: ProviderAdapter.ProviderAdapterV2Error;
   readonly interruptOpen?: boolean;
@@ -1115,21 +1114,6 @@ function makeLocalCommandHarness(input: {
       ),
     };
   };
-  const ensureThread = vi.fn(() =>
-    Effect.sync(() => {
-      if (input.interruptRunBeforeOpenFailure === true) interruptRun();
-    }).pipe(
-      Effect.andThen(
-        Effect.fail(
-          new ProviderAdapter.ProviderAdapterEventStreamError({
-            driver: providerThread.driver,
-            providerSessionId,
-            cause: input.ensureThreadFailure,
-          }),
-        ),
-      ),
-    ),
-  );
   const fallbackEnsureThread = vi.fn(() => Effect.succeed(providerThread));
   const providerSession = {
     id: providerSessionId,
@@ -1139,17 +1123,17 @@ function makeLocalCommandHarness(input: {
     cwd: "/tmp/native-account-command",
     model: null,
     capabilities: {
-      ...CodexProviderCapabilitiesV2,
+      ...TestProviderCapabilitiesV2,
       threads: {
-        ...CodexProviderCapabilitiesV2.threads,
+        ...TestProviderCapabilitiesV2.threads,
         canForkWhileSourceRunning:
           input.canForkWhileSourceRunning ??
-          CodexProviderCapabilitiesV2.threads.canForkWhileSourceRunning,
+          TestProviderCapabilitiesV2.threads.canForkWhileSourceRunning,
       },
       turns: {
-        ...CodexProviderCapabilitiesV2.turns,
+        ...TestProviderCapabilitiesV2.turns,
         exposesNativeTurnId:
-          input.exposesNativeTurnId ?? CodexProviderCapabilitiesV2.turns.exposesNativeTurnId,
+          input.exposesNativeTurnId ?? TestProviderCapabilitiesV2.turns.exposesNativeTurnId,
         ...(input.nativeGoals === undefined ? {} : { supportsNativeGoals: input.nativeGoals }),
       },
     },
@@ -1202,30 +1186,28 @@ function makeLocalCommandHarness(input: {
         ? Effect.interrupt
         : "historyReadFailureAfterFallback" in input || "resumeFailure" in input
           ? Effect.succeed(resumeFallbackSession as never)
-          : "ensureThreadFailure" in input
-            ? Effect.succeed({ driver: providerThread.driver, ensureThread } as never)
-            : "openFailure" in input
-              ? Effect.sync(() => {
-                  if (input.interruptRunBeforeOpenFailure === true) interruptRun();
-                }).pipe(
-                  Effect.andThen(
-                    Effect.fail(
-                      new ProviderSessionManager.ProviderSessionOpenError({
-                        instanceId: newInstanceId,
-                        providerSessionId,
-                        cause: input.openFailure,
-                      }),
-                    ),
+          : "openFailure" in input
+            ? Effect.sync(() => {
+                if (input.interruptRunBeforeOpenFailure === true) interruptRun();
+              }).pipe(
+                Effect.andThen(
+                  Effect.fail(
+                    new ProviderSessionManager.ProviderSessionOpenError({
+                      instanceId: newInstanceId,
+                      providerSessionId,
+                      cause: input.openFailure,
+                    }),
                   ),
-                )
-              : input.failReadsAfterRunning === true || input.previousTurn !== undefined
-                ? Effect.succeed({
-                    driver: providerThread.driver,
-                    providerSession,
-                    ensureThread: () => Effect.succeed(providerThread),
-                    resumeThread: () => Effect.succeed(projection.providerThreads[0]),
-                  } as never)
-                : Effect.die("A local command must not open a native session."),
+                ),
+              )
+            : input.failReadsAfterRunning === true || input.previousTurn !== undefined
+              ? Effect.succeed({
+                  driver: providerThread.driver,
+                  providerSession,
+                  ensureThread: () => Effect.succeed(providerThread),
+                  resumeThread: () => Effect.succeed(projection.providerThreads[0]),
+                } as never)
+              : Effect.die("A local command must not open a native session."),
   );
   const startRootRun = vi.fn<
     (
@@ -3381,40 +3363,6 @@ effectIt.effect("leaves the run starting when a session-open failure will be ret
     expect(error._tag).toBe("ProviderTurnStartError");
     expect(harness.writeIfRunCurrent).not.toHaveBeenCalled();
     expect(harness.projection().runs.at(-1)?.status).toBe("starting");
-  }),
-);
-
-effectIt.effect("fails rather than retries a provider thread request with an unknown outcome", () =>
-  Effect.gen(function* () {
-    const harness = makeLocalCommandHarness({
-      text: "Continue",
-      ensureThreadFailure: { _tag: "CodexAppServerUnresponsiveError", method: "thread/start" },
-    });
-
-    yield* harness.startWithRetry;
-
-    expect(harness.startRootRun).not.toHaveBeenCalled();
-    expect(harness.projection().runs.at(-1)?.status).toBe("failed");
-  }),
-);
-
-effectIt.effect("fails rather than starts a fresh thread when a resume outcome is unknown", () =>
-  Effect.gen(function* () {
-    const harness = makeLocalCommandHarness({
-      text: "Continue",
-      resumeFailure: new ProviderAdapter.ProviderAdapterEventStreamError({
-        driver: ProviderDriverKind.make("codex"),
-        providerSessionId: ProviderSessionId.make("resume-provider-session"),
-        cause: { _tag: "CodexAppServerUnresponsiveError", method: "thread/resume" },
-      }),
-    });
-
-    const exit = yield* Effect.exit(harness.startWithRetry);
-
-    expect(exit._tag).toBe("Success");
-    expect(harness.fallbackEnsureThread).not.toHaveBeenCalled();
-    expect(harness.startRootRun).not.toHaveBeenCalled();
-    expect(harness.projection().runs.at(-1)?.status).toBe("failed");
   }),
 );
 

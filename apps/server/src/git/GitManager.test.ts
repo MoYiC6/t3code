@@ -3920,6 +3920,12 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
 
       const { manager } = yield* makeManager({
         serverSettings: {
+          providerInstances: {
+            [ProviderInstanceId.make("pi_work")]: {
+              driver: ProviderDriverKind.make("pi"),
+              config: {},
+            },
+          },
           projectSettingsOverrides: {
             [projectId]: {
               providerInstances: { [disabledInstanceId]: { enabled: false } },
@@ -3941,7 +3947,7 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
         projectId,
       });
 
-      expect(generatedModelSelection?.instanceId).toBe(ProviderInstanceId.make("claudeAgent"));
+      expect(generatedModelSelection?.instanceId).toBe(ProviderInstanceId.make("pi_work"));
     }),
   );
 

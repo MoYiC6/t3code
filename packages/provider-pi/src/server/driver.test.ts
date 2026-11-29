@@ -19,6 +19,9 @@ import * as TestProviderHost from "@t3tools/provider-testing/TestProviderHost";
 import type { PiSettings } from "../settings.ts";
 import { PiDriver } from "./driver.ts";
 
+// These tests drive fake `pi --mode rpc` child processes.
+process.env["T3_PI_TRANSPORT"] = "rpc";
+
 const layerTest = Layer.mergeAll(
   TestProviderHost.layer({
     cwd: "/machine",

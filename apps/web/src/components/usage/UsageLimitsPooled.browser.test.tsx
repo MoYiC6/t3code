@@ -4,7 +4,6 @@ import {
   ProviderInstanceId,
   type ServerProvider,
 } from "@t3tools/contracts";
-import { CHATGPT_USAGE_URL } from "@t3tools/shared/usageLimits";
 import { describe, expect, it } from "vite-plus/test";
 
 import "~/index.css";
@@ -14,10 +13,10 @@ import { UsageLimitsPooled } from "./UsageLimitsPooled";
 
 const checkedAt = "2026-10-25T16:00:00.000Z";
 
-function managedChatGpt(instanceId: string, displayName: string): ServerProvider {
+function usageProvider(instanceId: string, displayName: string): ServerProvider {
   return {
     instanceId: ProviderInstanceId.make(instanceId),
-    driver: ProviderDriverKind.make("codex"),
+    driver: ProviderDriverKind.make("pi"),
     displayName,
     enabled: true,
     installed: true,
@@ -31,13 +30,13 @@ function managedChatGpt(instanceId: string, displayName: string): ServerProvider
     usageLimits: {
       checkedAt,
       windows: [],
-      unavailable: { reason: "unsupported", message: "Track usage in ChatGPT." },
-      externalUsage: { label: "ChatGPT usage", url: CHATGPT_USAGE_URL },
+      unavailable: { reason: "unsupported", message: "Track usage on the provider's site." },
+      externalUsage: { label: "Provider usage", url: "https://usage.example.com" },
     },
   };
 }
 
-describe("UsageLimitsPooled ChatGPT usage card", () => {
+describe("UsageLimitsPooled external usage card", () => {
   it("names the managed connections it covers", async () => {
     const presentations = new Map([
       [
@@ -46,8 +45,8 @@ describe("UsageLimitsPooled ChatGPT usage card", () => {
           entry: { target: { label: "Desk" } },
           serverConfig: {
             providers: [
-              managedChatGpt("chatgpt_work", "ChatGPT Work"),
-              managedChatGpt("chatgpt_personal", "ChatGPT Personal"),
+              usageProvider("pi_work", "Pi Work"),
+              usageProvider("pi_personal", "Pi Personal"),
             ],
           },
         },
@@ -57,12 +56,7 @@ describe("UsageLimitsPooled ChatGPT usage card", () => {
       <UsageLimitsPooled presentations={presentations} now={Date.parse(checkedAt)} />,
     );
 
-    await expect
-      .element(screen.getByText("ChatGPT Work on Desk, ChatGPT Personal on Desk"))
-      .toBeVisible();
-    await expect
-      .element(screen.getByText("View usage in ChatGPT with your connected account."))
-      .toBeVisible();
+    await expect.element(screen.getByText("Pi Work on Desk, Pi Personal on Desk")).toBeVisible();
   });
 });
 
@@ -70,7 +64,7 @@ describe("UsageLimitsPooled next refill", () => {
   it("skips elapsed resets while waiting for refreshed account data", async () => {
     function account(instanceId: string, usedPercent: number, resetsAt: string): ServerProvider {
       return {
-        ...managedChatGpt(instanceId, instanceId),
+        ...usageProvider(instanceId, instanceId),
         usageLimits: {
           checkedAt,
           windows: [{ id: "weekly", label: "Weekly", kind: "weekly", usedPercent, resetsAt }],

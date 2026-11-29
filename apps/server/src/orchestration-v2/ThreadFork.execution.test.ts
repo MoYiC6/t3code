@@ -26,14 +26,16 @@ import * as Statement from "effect/sql/Statement";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 
-import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
-import { ClaudeProviderCapabilitiesV2 } from "./Adapters/ClaudeAdapterV2.ts";
 import * as EffectWorker from "./EffectWorker.ts";
 import * as EventSink from "./EventSink.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
 import * as ProviderReplayHarness from "./testkit/ProviderReplayHarness.ts";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+import {
+  TestProviderCapabilitiesV2,
+  TestSingleThreadProviderCapabilitiesV2,
+} from "./testkit/providerCapabilities.ts";
 
 const forkCases = (
   [
@@ -49,7 +51,7 @@ const forkCases = (
     driver,
     getCapabilities: () =>
       Effect.succeed(
-        driver === "codex" ? CodexProviderCapabilitiesV2 : ClaudeProviderCapabilitiesV2,
+        driver === "codex" ? TestProviderCapabilitiesV2 : TestSingleThreadProviderCapabilitiesV2,
       ),
     planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" }),
     openSession: () => Effect.die("Execution is paused after dispatch for handoff inspection"),
@@ -452,7 +454,9 @@ it.effect.each([
         driver,
         getCapabilities: () =>
           Effect.succeed(
-            driver === "codex" ? CodexProviderCapabilitiesV2 : ClaudeProviderCapabilitiesV2,
+            driver === "codex"
+              ? TestProviderCapabilitiesV2
+              : TestSingleThreadProviderCapabilitiesV2,
           ),
         planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" }),
         openSession: (input) =>
@@ -1382,7 +1386,7 @@ it.effect(
                 status: "running",
                 cwd: "/workspace",
                 model: "test-model",
-                capabilities: CodexProviderCapabilitiesV2,
+                capabilities: TestProviderCapabilitiesV2,
                 createdAt: now,
                 updatedAt: now,
                 lastError: null,
@@ -1847,7 +1851,7 @@ const runForkWithFailingNativeSource = (forkFailures: number) => {
   const adapter: ProviderAdapter.ProviderAdapterV2["Service"] = {
     instanceId,
     driver,
-    getCapabilities: () => Effect.succeed(ClaudeProviderCapabilitiesV2),
+    getCapabilities: () => Effect.succeed(TestSingleThreadProviderCapabilitiesV2),
     planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" }),
     openSession: (input) =>
       Effect.gen(function* () {
@@ -1863,7 +1867,7 @@ const runForkWithFailingNativeSource = (forkFailures: number) => {
             status: "ready",
             cwd: "/tmp/fork-missing-native-source",
             model: modelSelection.model,
-            capabilities: ClaudeProviderCapabilitiesV2,
+            capabilities: TestSingleThreadProviderCapabilitiesV2,
             createdAt: now,
             updatedAt: now,
             lastError: null,

@@ -18,6 +18,10 @@
     "./server/usage": {
       "types": "./src/server/usage.ts",
       "import": "./src/server/usage.ts"
+    },
+    "./server/sdkWorker": {
+      "types": "./src/server/sdkWorker.ts",
+      "import": "./src/server/sdkWorker.ts"
     }
   },
   "scripts": {
@@ -25,6 +29,7 @@
     "test": "vp test run --config ../../vite.config.ts --dir ."
   },
   "dependencies": {
+    "@earendil-works/pi-coding-agent": "1.7.0",
     "@t3tools/contracts": "workspace:*",
     "@t3tools/provider-core": "workspace:*",
     "@t3tools/shared": "workspace:*",

@@ -17,6 +17,8 @@
       "vite": { "entry": [".github/**/*.test.cjs"] },
       "vitest": { "entry": [".github/**/*.test.cjs"] },
     },
+    // Pi-only build (#1): these drivers are no longer registered; their packages go in Phase 3.
+    "packages/provider-acp-registry": { "ignoreIssues": { "src/server.ts": ["exports"] } },
     "evals": {
       // The grader loads these answers by path, as the server loads a definitions file.
       "entry": ["workflow-authoring/fixtures/*.ts"],
@@ -57,6 +59,7 @@
       "entry": [
         "src/bin.ts!",
         "src/claude-history-worker.ts!",
+        "src/pi-sdk-worker.ts!",
         "scripts/cli.ts",
         "scripts/fetch-expo-schema.ts",
         "scripts/probe-claude-fork-local-rollback-replay.ts",
@@ -73,6 +76,7 @@
       // Native and disk-loaded provider packages stay external to the bundle; the
       // CLI archive and desktop sidecar stage them from this manifest.
       "ignoreDependencies": [
+        "@earendil-works/pi-coding-agent",
         "@effect/platform-node-shared",
         "@t3tools/web",
         "ffi-rs",
@@ -165,11 +169,6 @@
       "includeEntryExports": true,
       "entry": ["test/fixtures/*.ts"],
       // Generated upstream protocol definitions are retained as a complete set.
-      "ignoreIssues": { "src/_generated/**": ["exports", "types"] },
-    },
-    "packages/effect-codex-app-server": {
-      "includeEntryExports": true,
-      "entry": ["test/fixtures/*.ts"],
       "ignoreIssues": { "src/_generated/**": ["exports", "types"] },
     },
     "packages/issue-tracker-linear": {

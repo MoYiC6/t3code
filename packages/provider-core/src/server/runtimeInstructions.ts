@@ -75,7 +75,7 @@ const folderPath = (value: string) =>
   value.replaceAll(LINE_BREAKING, "?").replaceAll("<", "‹").replaceAll(">", "›");
 
 /** Lists a multi-folder thread's folders. Empty for single-folder threads, so their text is unchanged. */
-export function buildWorkspaceInstructions(
+function buildWorkspaceInstructions(
   runtimePolicy: Pick<ProviderAdapterV2RuntimePolicy, "cwd" | "workspace">,
 ): string {
   const workspace = runtimePolicy.workspace;

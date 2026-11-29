@@ -4,6 +4,13 @@ T3 Code is a minimal GUI for coding agents. A Node WebSocket server wraps provid
 
 You can think of T3 Code as an open source "bring-your-own-subscription" alternative to apps like Claude Desktop, Codex App, Cursor Glass and Conductor.
 
+## This fork: `pi-native`
+
+This branch turns T3 Code into a Pi-only macOS desktop app (plan: [MoYiC6/t3code#1](https://github.com/MoYiC6/t3code/issues/1)). While removing providers and features:
+
+- **Keep mobile.** Do not delete `apps/mobile` or its scripts, workflows, patches, or dependencies. When a change touches shared code (providers, contracts, client-runtime), update mobile in the same change.
+- **Keep remote connection.** Mobile connects through relay, pairing, and T3 Connect, so those stay.
+
 ## What makes T3 Code special?
 
 We have over 500,000 users who love T3 Code. It's important we maintain the things they love as we continue to iterate on the product. Here's a brief list of the things we can never compromise on.

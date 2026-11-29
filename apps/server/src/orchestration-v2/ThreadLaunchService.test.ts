@@ -61,8 +61,6 @@ import * as ScheduledTasks from "../scheduledTasks/ScheduledTaskService.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import * as SecretRequests from "../secrets/SecretRequests.ts";
 import * as TextGeneration from "../textGeneration/TextGeneration.ts";
-import { ClaudeProviderCapabilitiesV2 } from "./Adapters/ClaudeAdapterV2.ts";
-import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
 import * as CommandReceiptStore from "./CommandReceiptStore.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
@@ -82,12 +80,10 @@ import * as ThreadTitleRegeneration from "./ThreadTitleRegenerationService.ts";
 import * as ProviderReplayHarness from "./testkit/ProviderReplayHarness.ts";
 import * as RemoteDelegation from "../peer/RemoteDelegation.ts";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
-import * as AcpRegistrySessions from "../provider/AcpRegistrySessions.ts";
-import * as AcpRegistryRuntimeCoordinator from "@t3tools/provider-acp-registry/server/AcpRegistryRuntimeCoordinator";
-import * as AgentSessionImporter from "../project/AgentSessionImporter.ts";
-import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
-import * as ServerRuntimeStartup from "../serverRuntimeStartup.ts";
-import type { ProviderInstance } from "@t3tools/provider-core/server/driver";
+import {
+  TestProviderCapabilitiesV2,
+  TestSingleThreadProviderCapabilitiesV2,
+} from "./testkit/providerCapabilities.ts";
 
 const projectId = ProjectId.make("project:launch-test");
 const otherProjectId = ProjectId.make("project:launch-other");
@@ -96,8 +92,8 @@ const dispatchIntakeCommand = (
   command: Parameters<typeof ThreadMessageIntake.dispatchCommand>[0],
 ) => ThreadMessageIntake.dispatchCommand(command, { managesProviders: true });
 const modelSelection = {
-  instanceId: ProviderInstanceId.make("codex"),
-  model: "gpt-5.1-codex",
+  instanceId: ProviderInstanceId.make("pi"),
+  model: "default",
 } as const;
 const project = {
   id: projectId,
@@ -125,20 +121,20 @@ const otherProject = {
 
 const adapter = {
   instanceId: modelSelection.instanceId,
-  driver: ProviderDriverKind.make("codex"),
-  getCapabilities: () => Effect.succeed(CodexProviderCapabilitiesV2),
+  driver: ProviderDriverKind.make("pi"),
+  getCapabilities: () => Effect.succeed(TestProviderCapabilitiesV2),
   planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" as const }),
   openSession: () => Effect.die("provider execution is disabled in launch tests"),
 } as ProviderAdapter.ProviderAdapterV2["Service"];
 
 const claudeModelSelection = {
-  instanceId: ProviderInstanceId.make("claudeAgent"),
+  instanceId: ProviderInstanceId.make("claude"),
   model: "claude-opus-5-5",
 } as const;
 const claudeAdapter = {
   instanceId: claudeModelSelection.instanceId,
   driver: ProviderDriverKind.make("claudeAgent"),
-  getCapabilities: () => Effect.succeed(ClaudeProviderCapabilitiesV2),
+  getCapabilities: () => Effect.succeed(TestSingleThreadProviderCapabilitiesV2),
   planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" as const }),
   openSession: () => Effect.die("provider execution is disabled in launch tests"),
 } as ProviderAdapter.ProviderAdapterV2["Service"];
@@ -577,7 +573,14 @@ it.effect("leaves delegated tasks and workflow agent steps out of the top-level 
 });
 
 it.effect("runs a thread-bound automation on the provider the thread uses now", () => {
-  const harness = makeHarness({ adapters: [adapter, claudeAdapter] });
+  const harness = makeHarness({
+    adapters: [adapter, claudeAdapter],
+    serverSettings: {
+      providerInstances: {
+        [claudeModelSelection.instanceId]: { driver: claudeAdapter.driver, config: {} },
+      },
+    },
+  });
   const layerScheduledTasks = ScheduledTasks.layer.pipe(
     Layer.provide(
       Layer.mergeAll(
@@ -1074,7 +1077,14 @@ it.effect("arms durable title generation after accepting the first message", () 
 
 it.effect("a rejected initial message leaves no title change and no new thread", () =>
   Effect.gen(function* () {
-    const harness = makeHarness({ adapters: [adapter, claudeAdapter] });
+    const harness = makeHarness({
+      adapters: [adapter, claudeAdapter],
+      serverSettings: {
+        providerInstances: {
+          [claudeModelSelection.instanceId]: { driver: claudeAdapter.driver, config: {} },
+        },
+      },
+    });
     yield* Effect.gen(function* () {
       const launches = yield* ThreadLaunch.ThreadLaunchService;
       const threads = yield* ThreadManagement.ThreadManagementService;
@@ -2763,7 +2773,7 @@ it.effect("creates a strong provider-thread mapping for an imported native sessi
       }),
       importedNativeThread: {
         ref: {
-          driver: ProviderDriverKind.make("codex"),
+          driver: ProviderDriverKind.make("pi"),
           nativeId: "native-session-42",
           strength: "strong" as const,
         },
@@ -2794,62 +2804,6 @@ it.effect("creates a strong provider-thread mapping for an imported native sessi
       launched.projection.providerThreads[0]?.id,
     );
   }).pipe(Effect.provide(harness.layer));
-});
-
-it.effect("imports a native ACP session again after its T3 thread is deleted", () => {
-  const instanceId = ProviderInstanceId.make("acpRegistry");
-  const driver = ProviderDriverKind.make("acpRegistry");
-  const harness = makeHarness({
-    adapters: [{ ...adapter, instanceId, driver }],
-    serverSettings: { providerInstances: { [instanceId]: { driver, enabled: true } } },
-  });
-  const instance = {
-    driverKind: driver,
-    snapshot: { getSnapshot: Effect.succeed({ nativeSessions: { canLoad: true } }) },
-    acpSessionManagement: {},
-  } as unknown as ProviderInstance;
-  const importLayer = AcpRegistrySessions.layer.pipe(
-    Layer.provideMerge(
-      Layer.mergeAll(
-        harness.layer,
-        NodeCrypto.layer,
-        Layer.mock(ProviderInstanceRegistry.ProviderInstanceRegistry)({
-          getInstance: () => Effect.succeed(instance),
-        }),
-        Layer.mock(AcpRegistryRuntimeCoordinator.AcpRegistryRuntimeCoordinator)({
-          withSessionMutation: (effect) => effect,
-        }),
-        Layer.mock(ServerRuntimeStartup.ServerRuntimeStartup)({
-          enqueueCommand: (effect) => effect,
-        }),
-        Layer.mock(AgentSessionImporter.AgentSessionImporter)({
-          importNativeHistory: () => Effect.succeed(1),
-        }),
-      ),
-    ),
-  );
-
-  return Effect.gen(function* () {
-    const sessions = yield* AcpRegistrySessions.AcpRegistrySessions;
-    const threads = yield* ThreadManagement.ThreadManagementService;
-    const input = { projectId, instanceId, sessionId: "native-session-kept-after-delete" };
-    const first = yield* sessions.importSession(input);
-    yield* threads.dispatch({
-      type: "thread.delete",
-      commandId: CommandId.make("command:delete-imported-session"),
-      threadId: first.threadId,
-    });
-    assert.isNull(yield* threads.getThreadShell(first.threadId));
-    assert.isNull(yield* sessions.findOwner({ driver, instanceId, sessionId: input.sessionId }));
-
-    const second = yield* sessions.importSession(input).pipe(
-      Effect.match({
-        onFailure: (error) => error.message,
-        onSuccess: (result) => result.imported,
-      }),
-    );
-    assert.strictEqual(second, true);
-  }).pipe(Effect.provide(importLayer));
 });
 
 it.effect("shared intake preserves durable attachment bytes after a lost launch result", () => {

@@ -22,6 +22,9 @@ import * as ProviderAdapterRegistry from "../ProviderAdapterRegistry.ts";
 import type { OrchestratorV2ProviderReplayHarness } from "../testkit/ProviderReplayHarness.ts";
 import { PI_PROVIDER, PiAdapterV2Driver } from "@t3tools/provider-pi/server";
 
+// The recorded transcripts replay the `pi --mode rpc` child process.
+process.env["T3_PI_TRANSPORT"] = "rpc";
+
 export const PI_RPC_REPLAY_PROTOCOL = "pi.rpc-jsonl";
 export const PI_REPLAY_ANY = "<any>";
 

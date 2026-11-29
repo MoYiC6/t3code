@@ -71,26 +71,6 @@ export function describeDynamicToolTitle(
   return skill === undefined ? undefined : { kind: "skill", name: skill.name };
 }
 
-export function dynamicToolTitle(
-  toolName: string | null | undefined,
-  input: unknown,
-  retainedTitle?: string | null,
-): string | undefined {
-  const title = describeDynamicToolTitle(toolName, input, retainedTitle);
-  switch (title?.kind) {
-    case undefined:
-      return undefined;
-    case "title":
-      return title.title;
-    case "computer-use":
-      return "Computer use";
-    case "run-javascript":
-      return "Run JavaScript";
-    case "skill":
-      return `Skill: ${title.name}`;
-  }
-}
-
 function recordHasKeys(
   value: Record<string, unknown> | undefined,
 ): value is Record<string, unknown> {

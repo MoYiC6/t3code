@@ -26,6 +26,7 @@ import {
   type ProviderInstanceId,
   type MessageId,
   type OrchestrationV2ProviderTurnTokenUsage,
+  isDelegatedAppThread,
 } from "@t3tools/contracts";
 import { PiSettings } from "../settings.ts";
 import * as Cause from "effect/Cause";
@@ -66,7 +67,6 @@ import {
 import { turnScopedSelectionTransition } from "@t3tools/provider-core/server/selectionTransition";
 import {
   findReportedPiModel,
-  makePiRpcConnection,
   resolvePiModelSlug,
   piRecordField as recordField,
   piRecordNumber as recordNumber,
@@ -75,6 +75,7 @@ import {
   type PiRpcError,
   type PiRpcRecord,
 } from "./rpc.ts";
+import { makePiConnection } from "./sdk.ts";
 import {
   buildPiRpcLaunch,
   materializePiT3McpExtension,
@@ -566,7 +567,7 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
               ? Effect.void
               : yield* Effect.cached(agentScope.stop(scopeUnit));
           yield* Effect.addFinalizer(() => stopScope);
-          const connection = yield* makePiRpcConnection({
+          const connection = yield* makePiConnection({
             command: scopedLaunch.command,
             args: scopedLaunch.args,
             cwd,
@@ -2096,6 +2097,28 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
         };
       });
 
+      const promptSuggestionsEnabled = input.promptSuggestions ?? Effect.succeed(false);
+      // Best effort, after the run's terminal. Delegated threads have no one typing, so they never sample.
+      const samplePromptSuggestion = Effect.fn("PiAdapterV2.samplePromptSuggestion")(
+        function* (turn: ActivePiTurn) {
+          if (isDelegatedAppThread(turn.turnInput.appThread) || !(yield* promptSuggestionsEnabled))
+            return;
+          const response = yield* request({ type: "sample_prompt_suggestion" }, 70_000);
+          const text = recordString(response, "text");
+          if (text === undefined || closed) return;
+          yield* emit({
+            type: "prompt_suggestion.updated",
+            driver: PI_PROVIDER,
+            threadId: turn.turnInput.threadId,
+            runId: turn.turnInput.runId,
+            text,
+          });
+        },
+        Effect.catchCause((cause) =>
+          Effect.logDebug("orchestration-v2.pi-prompt-suggestion-failed", { cause }),
+        ),
+      );
+
       const finalizeTurn = Effect.fnUntraced(function* (state: PiThreadState, readUsage = true) {
         const turn = state.activeTurn;
         if (turn === null) return;
@@ -2215,6 +2238,7 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
             failure: null,
             threadDisposition: "reusable",
           });
+          if (!interrupted) yield* samplePromptSuggestion(turn).pipe(Effect.forkIn(scope));
         }
       });
 
@@ -2990,7 +3014,7 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
         });
         return yield* Effect.scoped(
           Effect.gen(function* () {
-            const forkConnection = yield* makePiRpcConnection({
+            const forkConnection = yield* makePiConnection({
               command: options.settings.binaryPath || "pi",
               args: [...forkLaunch.args, "--fork", sourceFile],
               cwd,

@@ -175,7 +175,7 @@
       "generatedNotices": [
         {
           "licenseId": "Apache-2.0",
-          "copyrights": ["Copyright 2009, 2010, 2013 Andr\u00e9 Berg"]
+          "copyrights": ["Copyright 2009, 2010, 2013 André Berg"]
         }
       ]
     },
@@ -816,6 +816,126 @@
       "name": "iobuffer",
       "license": "MIT",
       "sourceUrl": "https://github.com/image-js/iobuffer"
+    },
+    {
+      "name": "@earendil-works/pi-coding-agent",
+      "version": "1.7.0",
+      "license": "MIT",
+      "sourceUrl": "https://github.com/earendil-works/pi/blob/main/LICENSE",
+      "generatedNotices": [
+        {
+          "licenseId": "MIT",
+          "copyrights": ["Copyright (c) 2026 Earendil Inc."]
+        }
+      ]
+    },
+    {
+      "name": "@earendil-works/pi-agent-core",
+      "version": "1.7.0",
+      "license": "MIT",
+      "sourceUrl": "https://github.com/earendil-works/pi/blob/main/LICENSE",
+      "generatedNotices": [
+        {
+          "licenseId": "MIT",
+          "copyrights": ["Copyright (c) 2026 Earendil Inc."]
+        }
+      ]
+    },
+    {
+      "name": "@earendil-works/pi-ai",
+      "version": "1.7.0",
+      "license": "MIT",
+      "sourceUrl": "https://github.com/earendil-works/pi/blob/main/LICENSE",
+      "generatedNotices": [
+        {
+          "licenseId": "MIT",
+          "copyrights": ["Copyright (c) 2026 Earendil Inc."]
+        }
+      ]
+    },
+    {
+      "name": "@earendil-works/pi-schema",
+      "version": "1.7.0",
+      "license": "MIT",
+      "sourceUrl": "https://github.com/earendil-works/pi/blob/main/LICENSE",
+      "generatedNotices": [
+        {
+          "licenseId": "MIT",
+          "copyrights": ["Copyright (c) 2026 Earendil Inc."]
+        }
+      ]
+    },
+    {
+      "name": "@earendil-works/pi-telemetry",
+      "version": "1.7.0",
+      "license": "MIT",
+      "sourceUrl": "https://github.com/earendil-works/pi/blob/main/LICENSE",
+      "generatedNotices": [
+        {
+          "licenseId": "MIT",
+          "copyrights": ["Copyright (c) 2026 Earendil Inc."]
+        }
+      ]
+    },
+    {
+      "name": "@earendil-works/pi-codemode",
+      "version": "1.7.0",
+      "license": "MIT",
+      "sourceUrl": "https://github.com/earendil-works/pi/blob/main/LICENSE",
+      "generatedNotices": [
+        {
+          "licenseId": "MIT",
+          "copyrights": ["Copyright (c) 2026 Earendil Inc."]
+        }
+      ]
+    },
+    {
+      "name": "@earendil-works/pi-mcp",
+      "version": "1.7.0",
+      "license": "MIT",
+      "sourceUrl": "https://github.com/earendil-works/pi/blob/main/LICENSE",
+      "generatedNotices": [
+        {
+          "licenseId": "MIT",
+          "copyrights": ["Copyright (c) 2026 Earendil Inc."]
+        }
+      ]
+    },
+    {
+      "name": "@earendil-works/pi-tui",
+      "version": "1.7.0",
+      "license": "MIT",
+      "sourceUrl": "https://github.com/earendil-works/pi/blob/main/LICENSE",
+      "generatedNotices": [
+        {
+          "licenseId": "MIT",
+          "copyrights": ["Copyright (c) 2026 Earendil Inc."]
+        }
+      ]
+    },
+    {
+      "name": "standardwebhooks",
+      "version": "1.0.0",
+      "license": "MIT",
+      "sourceUrl": "https://github.com/standard-webhooks/standard-webhooks/blob/main/libraries/LICENSE",
+      "generatedNotices": [
+        {
+          "licenseId": "MIT",
+          "copyrights": ["Copyright (c) 2023 Svix (https://www.svix.com)"]
+        }
+      ]
+    },
+    {
+      "name": "data-uri-to-buffer",
+      "version": "4.0.1",
+      "license": "MIT",
+      "sourceUrl": "https://github.com/TooTallNate/proxy-agents/blob/main/packages/data-uri-to-buffer/LICENSE",
+      "generatedNotices": [
+        {
+          "licenseId": "MIT",
+          "copyrights": ["Copyright (c) 2014 Nathan Rajlich <nathan@tootallnate.net>"]
+        }
+      ]
     }
   ]
 }

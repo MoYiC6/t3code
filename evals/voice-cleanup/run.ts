@@ -18,7 +18,6 @@ import * as ServerConfig from "../../apps/server/src/config.ts";
 import { makeCodexTextGeneration } from "../../apps/server/src/textGeneration/CodexTextGeneration.ts";
 import { buildTranscriptionPostProcessingPrompt } from "../../apps/server/src/textGeneration/TranscriptionPostProcessing.ts";
 import { cases } from "./cases.ts";
-import { makeOpenCodeTextGeneration } from "./opencode.ts";
 
 const { values } = NodeUtil.parseArgs({
   options: {
@@ -39,10 +38,10 @@ if (
   !fixtures.length ||
   !Number.isSafeInteger(samples) ||
   samples < 1 ||
-  (provider !== "codex" && provider !== "opencode")
+  provider !== "codex"
 ) {
   throw new Error(
-    "Use --out <directory> --model <configured model> [--provider codex|opencode] [--case <id>] [--samples <count>].",
+    "Use --out <directory> --model <configured model> [--provider codex] [--case <id>] [--samples <count>].",
   );
 }
 const Results = Schema.fromJsonString(
@@ -64,9 +63,7 @@ await Effect.runPromise(
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const cwd = yield* fs.makeTempDirectoryScoped({ prefix: "t3-voice-eval-" });
-    const service = yield* provider === "opencode"
-      ? makeOpenCodeTextGeneration(cwd)
-      : makeCodexTextGeneration(yield* decodeSettings({}));
+    const service = yield* makeCodexTextGeneration(yield* decodeSettings({}));
     const baseline = values.baseline
       ? yield* fs.readFileString(values.baseline).pipe(Effect.flatMap(decodeResults))
       : [];

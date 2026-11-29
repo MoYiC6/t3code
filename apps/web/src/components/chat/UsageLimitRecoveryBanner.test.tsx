@@ -9,7 +9,6 @@ const stoppedAt = new Date(2026, 9, 20, 12, 0);
 function bannerItem(resetAt: Date, timestampFormat: TimestampFormat = "24-hour") {
   return usageLimitRecoveryBannerItem({
     runId: RunId.make("run-1"),
-    errorCode: null,
     resetAt: resetAt.toISOString(),
     stoppedAt: stoppedAt.toISOString(),
     settled: false,
@@ -56,7 +55,6 @@ describe("usageLimitRecoveryBannerItem", () => {
     const makeScheduled = () =>
       usageLimitRecoveryBannerItem({
         runId,
-        errorCode: null,
         resetAt: resetAt.toISOString(),
         stoppedAt: stoppedAt.toISOString(),
         settled: false,
