@@ -226,7 +226,10 @@ const make = Effect.gen(function* () {
   const ceiling = settingsService.managedPolicy?.limits?.maxRuntimeMode;
   const importRecentAgentThreads = Effect.fn("importRecentAgentThreadsV2")(function* (
     input: AgentSessionImportInput,
+    // Background sync passes false: a thread the user deleted stays deleted.
+    options?: { readonly restoreDeleted?: boolean },
   ) {
+    const restoreDeleted = options?.restoreDeleted ?? true;
     const project = yield* projects.getById(input.projectId).pipe(
       Effect.mapError((cause) => new AgentSessionScanError({ operation: "read-projects", cause })),
       Effect.flatMap(
@@ -275,7 +278,9 @@ const make = Effect.gen(function* () {
       if (Option.isNone(imported) || imported.value.length === 0) return Effect.succeed([]);
       return orchestrator.getThreadRecords(runtime.threadId, []).pipe(
         Effect.map(({ thread }) =>
-          thread.projectId === input.projectId && thread.deletedAt === null ? imported.value : [],
+          thread.projectId === input.projectId && (thread.deletedAt === null || !restoreDeleted)
+            ? imported.value
+            : [],
         ),
         Effect.catch((cause) =>
           isProjectionStoreThreadNotFoundError(cause.cause)
@@ -341,6 +346,13 @@ const make = Effect.gen(function* () {
             if (existing.value.thread.historyOrigin !== "v1_import") {
               return yield* new AgentSessionThreadModifiedError({ threadId });
             }
+          }
+          if (
+            !restoreDeleted &&
+            Option.isSome(existing) &&
+            existing.value.thread.deletedAt !== null
+          ) {
+            return null;
           }
           if (Option.isSome(existing) && existing.value.thread.deletedAt === null) {
             // A transcript can change after the import. A thread without runs holds only

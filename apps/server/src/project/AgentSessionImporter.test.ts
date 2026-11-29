@@ -282,6 +282,7 @@ const makeImporter = Effect.fn(function* (
   const importer = Context.get(context, AgentSessionImporter.AgentSessionImporter);
   return {
     run: importer.importRecentAgentThreads({ projectId }),
+    sync: importer.importRecentAgentThreads({ projectId }, { restoreDeleted: false }),
     importNativeHistory: importer.importNativeHistory,
     published,
   };
@@ -663,6 +664,47 @@ it.effect("re-import brings back a deleted import thread with its continued tran
       deletedAt: null,
       messages: ["Fix it", "Fixed", "Continue in the terminal", "Continued in the terminal"],
     });
+  }).pipe(Effect.scoped, Effect.provide(persistence)),
+);
+
+it.effect("background sync leaves a deleted import thread deleted", () =>
+  Effect.gen(function* () {
+    const projections = yield* ProjectionStore.ProjectionStoreV2;
+    const sink = yield* EventSink.EventSinkV2;
+    const first = candidate(PI_MODEL_SELECTION, "9c4d5e6f-7a8b-4c9d-8e0f-2a3b4c5d6e7f");
+    const threadId = importId(first);
+    yield* (yield* makeImporter([first])).run;
+    const { thread } = yield* projections.getThreadRecords(threadId, []);
+    yield* sink.write({
+      events: [
+        {
+          id: EventId.make(`${threadId}:deleted`),
+          type: "thread.deleted",
+          threadId,
+          providerInstanceId: thread.providerInstanceId,
+          occurredAt: now,
+          payload: { ...thread, deletedAt: now, updatedAt: now },
+        },
+      ],
+    });
+    const continued = candidate(PI_MODEL_SELECTION, first.source.providerSessionId);
+    continued.source.size = 200;
+    continued.source.mtimeMs = 3;
+    continued.thread.messages.push({
+      role: "user",
+      text: "Continue in the terminal",
+      createdAt: timestamp,
+    });
+
+    expect(yield* (yield* makeImporter([continued])).sync).toEqual({
+      importedCount: 0,
+      skippedCount: 0,
+    });
+    const after = yield* projections.getThreadRecords(threadId, ["messages"]);
+    expect({
+      deleted: after.thread.deletedAt !== null,
+      messages: after.messages.map((message) => message.text),
+    }).toEqual({ deleted: true, messages: ["Fix it", "Fixed"] });
   }).pipe(Effect.scoped, Effect.provide(persistence)),
 );
 
