@@ -96,7 +96,7 @@ export const make = Effect.gen(function* () {
         if (projectId === null) return;
         yield* importer.importRecentAgentThreads(
           { projectId, expectedWorkspaceRoot: candidate.path },
-          { restoreDeleted: false },
+          { restoreDeleted: false, settle: false },
         );
       }).pipe(
         Effect.catchCause((cause) =>

@@ -226,10 +226,12 @@ const make = Effect.gen(function* () {
   const ceiling = settingsService.managedPolicy?.limits?.maxRuntimeMode;
   const importRecentAgentThreads = Effect.fn("importRecentAgentThreadsV2")(function* (
     input: AgentSessionImportInput,
-    // Background sync passes false: a thread the user deleted stays deleted.
-    options?: { readonly restoreDeleted?: boolean },
+    // Background sync passes false for both: a thread the user deleted stays deleted, and
+    // synced sessions sit in the active list like the sessions Pi itself lists.
+    options?: { readonly restoreDeleted?: boolean; readonly settle?: boolean },
   ) {
     const restoreDeleted = options?.restoreDeleted ?? true;
+    const settle = options?.settle ?? true;
     const project = yield* projects.getById(input.projectId).pipe(
       Effect.mapError((cause) => new AgentSessionScanError({ operation: "read-projects", cause })),
       Effect.flatMap(
@@ -436,8 +438,8 @@ const make = Effect.gen(function* () {
             createdAt,
             updatedAt,
             archivedAt: null,
-            settledOverride: "settled",
-            settledAt: updatedAt,
+            settledOverride: settle ? "settled" : null,
+            settledAt: settle ? updatedAt : null,
             unsettledAt: null,
             snoozedUntil: null,
             snoozedAt: null,

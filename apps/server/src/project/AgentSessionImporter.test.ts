@@ -282,7 +282,10 @@ const makeImporter = Effect.fn(function* (
   const importer = Context.get(context, AgentSessionImporter.AgentSessionImporter);
   return {
     run: importer.importRecentAgentThreads({ projectId }),
-    sync: importer.importRecentAgentThreads({ projectId }, { restoreDeleted: false }),
+    sync: importer.importRecentAgentThreads(
+      { projectId },
+      { restoreDeleted: false, settle: false },
+    ),
     importNativeHistory: importer.importNativeHistory,
     published,
   };
@@ -663,6 +666,19 @@ it.effect("re-import brings back a deleted import thread with its continued tran
     }).toEqual({
       deletedAt: null,
       messages: ["Fix it", "Fixed", "Continue in the terminal", "Continued in the terminal"],
+    });
+  }).pipe(Effect.scoped, Effect.provide(persistence)),
+);
+
+it.effect("background sync imports sessions into the active list", () =>
+  Effect.gen(function* () {
+    const projections = yield* ProjectionStore.ProjectionStoreV2;
+    const synced = candidate(PI_MODEL_SELECTION, "0d5e6f7a-8b9c-4d0e-9f1a-3b4c5d6e7f8a");
+    yield* (yield* makeImporter([synced])).sync;
+    const { thread } = yield* projections.getThreadRecords(importId(synced), []);
+    expect({ settledOverride: thread.settledOverride, settledAt: thread.settledAt }).toEqual({
+      settledOverride: null,
+      settledAt: null,
     });
   }).pipe(Effect.scoped, Effect.provide(persistence)),
 );

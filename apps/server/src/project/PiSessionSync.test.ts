@@ -88,8 +88,8 @@ it.effect("syncs recent Pi folders into projects, skipping deleted and stale one
     yield* due;
     expect(created).toEqual(["/work/new"]);
     expect(imports.map((entry) => entry.options)).toEqual([
-      { restoreDeleted: false },
-      { restoreDeleted: false },
+      { restoreDeleted: false, settle: false },
+      { restoreDeleted: false, settle: false },
     ]);
     expect(imports[0]?.projectId).toBe("known");
 
