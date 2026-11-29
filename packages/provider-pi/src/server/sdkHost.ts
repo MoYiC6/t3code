@@ -1,5 +1,6 @@
 // @effect-diagnostics nodeBuiltinImport:off - this module runs inside a worker thread and is the Pi SDK boundary.
 // @effect-diagnostics globalTimers:off - Pi dialog timeouts are plain promises outside any Effect runtime.
+// @effect-diagnostics globalDate:off - Pi message timestamps are built outside any Effect runtime.
 import * as NodeCrypto from "node:crypto";
 import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
@@ -25,6 +26,7 @@ import {
   SessionManager,
   SettingsManager,
   type Args,
+  convertToLlm,
 } from "@earendil-works/pi-coding-agent";
 
 import {
@@ -32,6 +34,7 @@ import {
   PI_SDK_WORKER_SHUTDOWN,
   type PiSdkWorkerData,
 } from "./sdkProtocol.ts";
+import { PI_PROMPT_SUGGESTION_PROMPT, parsePromptSuggestion } from "./promptSuggestion.ts";
 
 type PiRecord = Record<string, unknown>;
 
@@ -662,6 +665,39 @@ export async function runPiSdkHost(
       }
       case "get_messages":
         return success(id, type, { messages: session.messages });
+      case "sample_prompt_suggestion": {
+        const model = session.model;
+        if (!model || !session.isIdle) return success(id, type, { text: null });
+        const level = session.thinkingLevel;
+        // Same system prompt, history and thinking level as the main session, so the request reuses its prompt cache.
+        const answer = await session.modelRuntime
+          .streamSimple(
+            model,
+            {
+              systemPrompt: session.systemPrompt,
+              messages: convertToLlm([
+                ...session.messages,
+                {
+                  role: "user",
+                  content: [{ type: "text", text: PI_PROMPT_SUGGESTION_PROMPT }],
+                  timestamp: Date.now(),
+                },
+              ]),
+            },
+            {
+              ...(model.reasoning && level !== "off" ? { reasoning: level } : {}),
+              maxTokens: 2000,
+              sessionId: session.sessionId,
+              signal: AbortSignal.timeout(60_000),
+            },
+          )
+          .result();
+        if (answer.stopReason !== "stop") return success(id, type, { text: null });
+        const reply = answer.content
+          .map((part) => (part.type === "text" ? part.text : ""))
+          .join("");
+        return success(id, type, { text: parsePromptSuggestion(reply) });
+      }
       case "get_commands": {
         const commands: PiRecord[] = [];
         for (const registered of session.extensionRunner.getRegisteredCommands()) {
