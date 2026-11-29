@@ -24,7 +24,7 @@ const MIN_SYNC_INTERVAL_MS = 30_000;
  * (the terminal included) become T3 threads, under a project for their folder.
  * Projects and threads the user deleted stay deleted.
  */
-const make = Effect.gen(function* () {
+export const make = Effect.gen(function* () {
   const scanner = yield* AgentSessionScanner.AgentSessionScanner;
   const importer = yield* AgentSessionImporter.AgentSessionImporter;
   const projects = yield* ProjectService.ProjectService;
