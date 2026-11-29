@@ -8996,21 +8996,6 @@
   "d797c9687a256a50": "Połącz się ze swoim serwerem z telefonu lub tabletu.",
   "c21858dee1b62639": "Link {store}",
   "cdcdc54a444a3636": "Zeskanuj aparatem telefonu.",
-  "73da41e93823fd71": [
-    "Nie zalecamy zarządzania wieloma kontami ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " w aplikacji T3 Code.",
-    " ",
-    {
-      "t": "a",
-      "i": 2,
-      "c": "Więcej informacji"
-    }
-  ],
   "78196d04f05923d0": "Alerty systemowe, gdy wątek się zakończy, zakończy się niepowodzeniem albo wymaga danych lub zatwierdzenia. Dotyczy tego urządzenia, gdy T3 Code jest otwarty.",
   "24a0ac9e7e55975c": "Powiadomienia wymagają obsługiwanej przeglądarki przez HTTPS lub aplikacji pulpitowej. Sam dźwięk nadal jest dostępny.",
   "6b0b1dd4d399d3c6": "Powiadomienia są niedostępne w tej przeglądarce. Sam dźwięk nadal jest dostępny.",
@@ -9405,8 +9390,6 @@
   "fbbed33c616ad4ab": "Identyfikator agenta w rejestrze",
   "ba081ed3a5ebe5d1": "Nadpisanie pliku wykonywalnego",
   "4758ab4250306ea3": "Metoda uwierzytelniania",
-  "cd73c7a534a3401f": "Adres URL serwera",
-  "02c3ef111bc54c72": "Hasło serwera",
   "4e388dbb31065fa0": "Token dostępu",
   "8c8eda8bebd220d4": "Adres e-mail konta Atlassian",
   "956ff7ddb9fcbbd4": "Token API",
@@ -9428,15 +9411,9 @@
   "0b0db4db3038102c": "Identyfikator agenta z oficjalnego rejestru ACP, na przykład 'devin'.",
   "c731cf717a637a89": "Plik wykonywalny na tym środowisku. Dla agentów z rejestru nadpisuje to plik wykonywalny dystrybucji, zachowując jego argumenty i środowisko.",
   "bd02885a1d63c1a1": "Opcjonalny identyfikator metody uwierzytelniania ACP. Domyślnie wybierana jest pierwsza metoda zarządzana przez agenta.",
-  "48886d66b4fc9ae8": "Ścieżka do pliku binarnego fx. Wszystkie instancje fx na tym komputerze współdzielą jego logowanie fx.",
-  "35bb63c79e2954cf": "Ścieżka do pliku binarnego Grok CLI.",
-  "f8c1b66eb8b5dbd8": "Ścieżka do pliku binarnego Kiro CLI.",
-  "1fc0ad6e3624dbd8": "Ścieżka do pliku binarnego Muse Code na tym środowisku. Zaloguj się przez muse login na tym hoście.",
-  "ab221de3bd424896": "Ścieżka do pliku binarnego OpenCode.",
-  "b7e33c69bf8a50d0": "Zostaw puste, aby T3 Code uruchamiało serwer w razie potrzeby.",
   "ed42d531a626ffe4": "Przechowywane osobno na hoście.",
   "41bf44b0cfbc4394": "Ścieżka do pliku binarnego agenta kodującego Pi.",
-  "af059d908bee1496": "Dodatkowe argumenty CLI przekazywane do pi --mode rpc przy starcie sesji.",
+  "efc7e02269d29967": "Dodatkowe argumenty CLI Pi stosowane przy starcie sesji.",
   "3770de9ed9b3c704": "Ograniczony do jednego repozytorium, projektu lub workspace. Utwórz go w ustawieniach Bitbucket tego elementu.",
   "70752f3aba4894ff": "Z tokenem API zamiast tokenu dostępu.",
   "417f9edb887598bd": "Dociera do każdego repozytorium, do którego ma dostęp Twoje konto Atlassian. Nadaj mu dostęp do odczytu i zapisu repozytoriów oraz pull requestów, a także read:user:bitbucket i read:workspace:bitbucket.",

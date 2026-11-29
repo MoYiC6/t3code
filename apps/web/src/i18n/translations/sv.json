@@ -8995,21 +8995,6 @@
   "d797c9687a256a50": "Anslut till din server från din telefon eller surfplatta.",
   "c21858dee1b62639": "Länk till {store}",
   "cdcdc54a444a3636": "Skanna med telefonens kamera.",
-  "73da41e93823fd71": [
-    "Vi rekommenderar inte att du hanterar flera ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    "-konton i T3 Code.",
-    " ",
-    {
-      "t": "a",
-      "i": 2,
-      "c": "Mer info"
-    }
-  ],
   "78196d04f05923d0": "Systemaviseringar när en tråd blir klar, misslyckas eller behöver indata eller godkännande. Gäller den här enheten medan T3 Code är öppen.",
   "24a0ac9e7e55975c": "Aviseringar kräver en webbläsare som stöds via HTTPS, eller skrivbordsappen. Endast ljud är fortfarande tillgängligt.",
   "6b0b1dd4d399d3c6": "Aviseringar är inte tillgängliga i den här webbläsaren. Endast ljud är fortfarande tillgängligt.",
@@ -9404,8 +9389,6 @@
   "fbbed33c616ad4ab": "Agent-ID i registret",
   "ba081ed3a5ebe5d1": "Åsidosätt körbar fil",
   "4758ab4250306ea3": "Autentiseringsmetod",
-  "cd73c7a534a3401f": "Serverns URL",
-  "02c3ef111bc54c72": "Serverlösenord",
   "4e388dbb31065fa0": "Åtkomsttoken",
   "8c8eda8bebd220d4": "E-post för Atlassian-konto",
   "956ff7ddb9fcbbd4": "API-token",
@@ -9427,15 +9410,9 @@
   "0b0db4db3038102c": "Agent-ID från det officiella ACP-registret, till exempel 'devin'.",
   "c731cf717a637a89": "Körbar fil i den här miljön. För agenter från registret åsidosätter den distributionens körbara fil men behåller dess argument och miljö.",
   "bd02885a1d63c1a1": "Valfritt ID för ACP-autentiseringsmetod. Som standard väljs den första metoden som agenten hanterar.",
-  "48886d66b4fc9ae8": "Sökväg till fx-binären. Alla fx-instanser på den här datorn delar dess fx-inloggning.",
-  "35bb63c79e2954cf": "Sökväg till Grok CLI-binären.",
-  "f8c1b66eb8b5dbd8": "Sökväg till Kiro CLI-binären.",
-  "1fc0ad6e3624dbd8": "Sökväg till Muse Code-binären i den här miljön. Logga in med muse login på den värden.",
-  "ab221de3bd424896": "Sökväg till OpenCode-binären.",
-  "b7e33c69bf8a50d0": "Lämna tomt för att låta T3 Code starta servern vid behov.",
   "ed42d531a626ffe4": "Lagras separat på värden.",
   "41bf44b0cfbc4394": "Sökväg till binären för kodagenten Pi.",
-  "af059d908bee1496": "Extra CLI-argument som skickas till pi --mode rpc när sessionen startar.",
+  "efc7e02269d29967": "Extra Pi CLI-argument som används när sessionen startar.",
   "3770de9ed9b3c704": "Begränsad till ett repo, projekt eller en arbetsyta. Skapa den i Bitbucket-inställningarna för det objektet.",
   "70752f3aba4894ff": "Med en API-token i stället för en åtkomsttoken.",
   "417f9edb887598bd": "Når alla repon som ditt Atlassian-konto kan nå. Ge den läs- och skrivåtkomst till repon och pull requests, plus read:user:bitbucket och read:workspace:bitbucket.",

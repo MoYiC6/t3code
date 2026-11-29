@@ -8989,21 +8989,6 @@
   "d797c9687a256a50": "Connectez-vous à votre serveur depuis votre téléphone ou votre tablette.",
   "c21858dee1b62639": "Lien {store}",
   "cdcdc54a444a3636": "Scannez avec l’appareil photo de votre téléphone.",
-  "73da41e93823fd71": [
-    "Nous déconseillons de gérer plusieurs comptes ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " dans T3 Code.",
-    " ",
-    {
-      "t": "a",
-      "i": 2,
-      "c": "En savoir plus"
-    }
-  ],
   "78196d04f05923d0": "Alertes système quand un fil se termine, échoue ou attend une réponse ou une approbation. S’applique à cet appareil tant que T3 Code est ouvert.",
   "24a0ac9e7e55975c": "Les notifications nécessitent un navigateur compatible via HTTPS, ou l’app de bureau. Le son seul reste disponible.",
   "6b0b1dd4d399d3c6": "Les notifications ne sont pas disponibles dans ce navigateur. Le son seul reste disponible.",
@@ -9398,8 +9383,6 @@
   "fbbed33c616ad4ab": "ID de l’agent du registre",
   "ba081ed3a5ebe5d1": "Remplacement de l’exécutable",
   "4758ab4250306ea3": "Méthode d’authentification",
-  "cd73c7a534a3401f": "URL du serveur",
-  "02c3ef111bc54c72": "Mot de passe du serveur",
   "4e388dbb31065fa0": "Jeton d’accès",
   "8c8eda8bebd220d4": "E-mail du compte Atlassian",
   "956ff7ddb9fcbbd4": "Jeton d’API",
@@ -9421,15 +9404,9 @@
   "0b0db4db3038102c": "Identifiant de l’agent dans le registre ACP officiel, par exemple « devin ».",
   "c731cf717a637a89": "Exécutable sur cet environnement. Pour les agents du registre, il remplace l’exécutable de la distribution tout en conservant ses arguments et son environnement.",
   "bd02885a1d63c1a1": "ID facultatif de la méthode d’authentification ACP. Par défaut, la première méthode gérée par l’agent est sélectionnée.",
-  "48886d66b4fc9ae8": "Chemin du binaire fx. Toutes les instances fx de cette machine partagent sa connexion fx.",
-  "35bb63c79e2954cf": "Chemin du binaire de la CLI Grok.",
-  "f8c1b66eb8b5dbd8": "Chemin du binaire de la CLI Kiro.",
-  "1fc0ad6e3624dbd8": "Chemin du binaire Muse Code sur cet environnement. Connectez-vous avec muse login sur cet hôte.",
-  "ab221de3bd424896": "Chemin du binaire OpenCode.",
-  "b7e33c69bf8a50d0": "Laissez vide pour que T3 Code lance le serveur quand nécessaire.",
   "ed42d531a626ffe4": "Stocké séparément sur l’hôte.",
   "41bf44b0cfbc4394": "Chemin du binaire de l’agent de code Pi.",
-  "af059d908bee1496": "Arguments CLI supplémentaires passés à pi --mode rpc au démarrage de la session.",
+  "efc7e02269d29967": "Arguments CLI Pi supplémentaires appliqués au démarrage de la session.",
   "3770de9ed9b3c704": "Limité à un dépôt, un projet ou un espace de travail. Créez-le dans les paramètres Bitbucket de cet élément.",
   "70752f3aba4894ff": "Avec un jeton d’API au lieu d’un jeton d’accès.",
   "417f9edb887598bd": "Accède à tous les dépôts accessibles à votre compte Atlassian. Accordez-lui l’accès en lecture et en écriture aux dépôts et aux pull requests, ainsi que read:user:bitbucket et read:workspace:bitbucket.",

@@ -8989,21 +8989,6 @@
   "d797c9687a256a50": "Verbinde dich von deinem Smartphone oder Tablet mit deinem Server.",
   "c21858dee1b62639": "{store}-Link",
   "cdcdc54a444a3636": "Mit der Kamera deines Smartphones scannen.",
-  "73da41e93823fd71": [
-    "Wir raten davon ab, mehrere ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    "-Konten in T3 Code zu verwalten.",
-    " ",
-    {
-      "t": "a",
-      "i": 2,
-      "c": "Mehr Infos"
-    }
-  ],
   "78196d04f05923d0": "Systembenachrichtigungen, wenn ein Thread fertig ist, fehlschlägt oder auf Eingabe oder Genehmigung wartet. Gilt für dieses Gerät, solange T3 Code geöffnet ist.",
   "24a0ac9e7e55975c": "Benachrichtigungen erfordern einen unterstützten Browser über HTTPS oder die Desktop-App. Nur Ton ist weiterhin verfügbar.",
   "6b0b1dd4d399d3c6": "Benachrichtigungen sind in diesem Browser nicht verfügbar. Nur Ton ist weiterhin verfügbar.",
@@ -9398,8 +9383,6 @@
   "fbbed33c616ad4ab": "Registry-Agent-ID",
   "ba081ed3a5ebe5d1": "Ausführbare Datei überschreiben",
   "4758ab4250306ea3": "Authentifizierungsmethode",
-  "cd73c7a534a3401f": "Server-URL",
-  "02c3ef111bc54c72": "Server-Passwort",
   "4e388dbb31065fa0": "Zugriffstoken",
   "8c8eda8bebd220d4": "E-Mail des Atlassian-Kontos",
   "956ff7ddb9fcbbd4": "API-Token",
@@ -9421,15 +9404,9 @@
   "0b0db4db3038102c": "Agent-Kennung aus der offiziellen ACP Registry, zum Beispiel „devin“.",
   "c731cf717a637a89": "Programmdatei in dieser Umgebung. Bei Registry-Agenten ersetzt sie die Programmdatei der Distribution, behält aber deren Argumente und Umgebung bei.",
   "bd02885a1d63c1a1": "Optionale ID der ACP-Authentifizierungsmethode. Standardmäßig wird die erste vom Agenten verwaltete Methode gewählt.",
-  "48886d66b4fc9ae8": "Pfad zur fx-Binärdatei. Alle fx-Instanzen auf diesem Rechner teilen sich die fx-Anmeldung.",
-  "35bb63c79e2954cf": "Pfad zur Grok-CLI-Binärdatei.",
-  "f8c1b66eb8b5dbd8": "Pfad zur Kiro-CLI-Binärdatei.",
-  "1fc0ad6e3624dbd8": "Pfad zur Muse-Code-Binärdatei in dieser Umgebung. Melde dich auf diesem Host mit muse login an.",
-  "ab221de3bd424896": "Pfad zur OpenCode-Binärdatei.",
-  "b7e33c69bf8a50d0": "Leer lassen, damit T3 Code den Server bei Bedarf startet.",
   "ed42d531a626ffe4": "Wird separat auf dem Host gespeichert.",
   "41bf44b0cfbc4394": "Pfad zur Binärdatei des Pi-Coding-Agenten.",
-  "af059d908bee1496": "Zusätzliche CLI-Argumente, die beim Sitzungsstart an pi --mode rpc übergeben werden.",
+  "efc7e02269d29967": "Zusätzliche Pi-CLI-Argumente, die beim Sitzungsstart angewendet werden.",
   "3770de9ed9b3c704": "Auf ein Repository, Projekt oder einen Arbeitsbereich beschränkt. Erstelle es in den Bitbucket-Einstellungen dieses Elements.",
   "70752f3aba4894ff": "Mit einem API-Token statt eines Zugriffstokens.",
   "417f9edb887598bd": "Erreicht jedes Repository, auf das dein Atlassian-Konto zugreifen kann. Gib ihm Lese- und Schreibzugriff auf Repositorys und Pull Requests sowie read:user:bitbucket und read:workspace:bitbucket.",

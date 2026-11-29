@@ -25,7 +25,7 @@ export const PiSettings = makeProviderSettingsSchema(
       Schema.withDecodingDefault(Effect.succeed("")),
       Schema.annotateKey({
         title: "Launch arguments",
-        description: "Additional CLI arguments passed to pi --mode rpc on session start.",
+        description: "Additional Pi CLI arguments applied when a session starts.",
         providerSettingsForm: { clearWhenEmpty: "omit" },
       }),
     ),

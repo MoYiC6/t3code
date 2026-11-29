@@ -8996,21 +8996,6 @@
   "d797c9687a256a50": "Connect to your server from your phone or tablet.",
   "c21858dee1b62639": "{store} link",
   "cdcdc54a444a3636": "Scan with your phone camera.",
-  "73da41e93823fd71": [
-    "We do not recommend managing multiple ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " accounts in T3 Code.",
-    " ",
-    {
-      "t": "a",
-      "i": 2,
-      "c": "More info"
-    }
-  ],
   "78196d04f05923d0": "System alerts when a thread finishes, fails, or needs input or approval. Applies to this device while T3 Code is open.",
   "24a0ac9e7e55975c": "Notifications need a supported browser over HTTPS, or the desktop app. Sound only is still available.",
   "6b0b1dd4d399d3c6": "Notifications are unavailable in this browser. Sound only is still available.",
@@ -9405,8 +9390,6 @@
   "fbbed33c616ad4ab": "Registry agent ID",
   "ba081ed3a5ebe5d1": "Executable override",
   "4758ab4250306ea3": "Authentication method",
-  "cd73c7a534a3401f": "Server URL",
-  "02c3ef111bc54c72": "Server password",
   "4e388dbb31065fa0": "Access token",
   "8c8eda8bebd220d4": "Atlassian account email",
   "956ff7ddb9fcbbd4": "API token",
@@ -9428,15 +9411,9 @@
   "0b0db4db3038102c": "Agent identifier from the official ACP Registry, for example 'devin'.",
   "c731cf717a637a89": "Executable on this environment. For registry agents, this overrides the distribution executable while keeping its arguments and environment.",
   "bd02885a1d63c1a1": "Optional ACP authentication method ID. By default, the first agent-managed method is selected.",
-  "48886d66b4fc9ae8": "Path to the fx binary. All fx instances on this machine share its fx login.",
-  "35bb63c79e2954cf": "Path to the Grok CLI binary.",
-  "f8c1b66eb8b5dbd8": "Path to the Kiro CLI binary.",
-  "1fc0ad6e3624dbd8": "Path to the Muse Code binary on this environment. Sign in with muse login on that host.",
-  "ab221de3bd424896": "Path to the OpenCode binary.",
-  "b7e33c69bf8a50d0": "Leave blank to let T3 Code spawn the server when needed.",
   "ed42d531a626ffe4": "Stored separately on the host.",
   "41bf44b0cfbc4394": "Path to the Pi coding agent binary.",
-  "af059d908bee1496": "Additional CLI arguments passed to pi --mode rpc on session start.",
+  "efc7e02269d29967": "Additional Pi CLI arguments applied when a session starts.",
   "3770de9ed9b3c704": "Scoped to one repository, project, or workspace. Create it in that item's Bitbucket settings.",
   "70752f3aba4894ff": "With an API token instead of an access token.",
   "417f9edb887598bd": "Reaches every repository your Atlassian account can. Give it read and write access to repositories and pull requests, plus read:user:bitbucket and read:workspace:bitbucket.",
