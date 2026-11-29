@@ -95,7 +95,7 @@ const NATIVE_HISTORY_READ_TIMEOUT = "2 minutes";
  * Once a turn has run, the native session also holds that turn's messages, so
  * its history can no longer be imported as run-less items.
  */
-export function isNativeHistoryPending(input: {
+function isNativeHistoryPending(input: {
   readonly historyOrigin: OrchestrationV2AppThread["historyOrigin"];
   readonly hasRun: boolean;
 }): boolean {
