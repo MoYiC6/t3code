@@ -77,7 +77,7 @@ const PERMISSION_DENIED_OUTPUT = /\bEPERM\b|Operation not permitted/u;
  * What to do after a provider CLI exits on its own. Only recognises the
  * output; the output itself stays out of the message.
  */
-export function providerProcessExitGuidance(output: unknown): string {
+function providerProcessExitGuidance(output: unknown): string {
   return typeof output === "string" && PERMISSION_DENIED_OUTPUT.test(output)
     ? "It was denied access to a file or folder (EPERM). On macOS, allow T3 Code under System Settings > Privacy & Security > Files and Folders, or move the project out of Desktop, Documents, or Downloads, then retry the turn."
     : "Check the server logs for the provider's output, then retry the turn.";
@@ -402,13 +402,6 @@ export function makeProviderFailureTurnItem(input: {
     ...(input.retry === undefined ? {} : { retry: input.retry }),
   };
 }
-
-/**
- * Longest a turn may stay in provider retries before the adapter stops it as
- * failed. Codex waits for the network without limit and a hung Claude request
- * can take many minutes per attempt, so counting attempts alone never ends them.
- */
-export const PROVIDER_RETRY_BUDGET_MS = 10 * 60 * 1000;
 
 export function makeProviderRetryTurnItem(input: {
   readonly id?: TurnItemId;

@@ -1582,7 +1582,7 @@ function acpToolCallDiffUnpreviewable(content: unknown): boolean {
   );
 }
 
-export function acpToolCallDiffPatch(content: unknown): string | undefined {
+function acpToolCallDiffPatch(content: unknown): string | undefined {
   if (!Array.isArray(content) || acpToolCallDiffUnpreviewable(content)) {
     return undefined;
   }

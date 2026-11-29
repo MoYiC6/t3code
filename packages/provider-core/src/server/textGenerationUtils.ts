@@ -7,16 +7,6 @@ const decodeJsonThreadTitle = Schema.decodeOption(
   Schema.fromJsonString(Schema.Struct({ title: Schema.String })),
 );
 
-export function toJsonSchemaObject(schema: Schema.Top): unknown {
-  const document = Schema.toJsonSchemaDocument(Schema.toType(schema), {
-    onExcessProperty: "error",
-  });
-  if (document.definitions && Object.keys(document.definitions).length > 0) {
-    return { ...document.schema, $defs: document.definitions };
-  }
-  return document.schema;
-}
-
 export function limitSection(value: string, maxChars: number): string {
   if (value.length <= maxChars) return value;
   // Half an emoji serializes to a lone surrogate escape, which provider JSON parsers reject.
