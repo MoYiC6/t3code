@@ -57,6 +57,7 @@
       "entry": [
         "src/bin.ts!",
         "src/claude-history-worker.ts!",
+        "src/pi-sdk-worker.ts!",
         "scripts/cli.ts",
         "scripts/fetch-expo-schema.ts",
         "scripts/probe-claude-fork-local-rollback-replay.ts",
@@ -73,6 +74,7 @@
       // Native and disk-loaded provider packages stay external to the bundle; the
       // CLI archive and desktop sidecar stage them from this manifest.
       "ignoreDependencies": [
+        "@earendil-works/pi-coding-agent",
         "@effect/platform-node-shared",
         "@t3tools/web",
         "ffi-rs",

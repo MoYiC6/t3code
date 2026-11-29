@@ -12,6 +12,9 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import { makePiTextGeneration } from "./textGeneration.ts";
 
+// These tests drive fake `pi --mode rpc` child processes.
+process.env["T3_PI_TRANSPORT"] = "rpc";
+
 const decodeJsonLine = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Unknown));
 const encodeJsonLine = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
 

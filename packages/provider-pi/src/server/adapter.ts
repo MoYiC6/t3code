@@ -66,7 +66,6 @@ import {
 import { turnScopedSelectionTransition } from "@t3tools/provider-core/server/selectionTransition";
 import {
   findReportedPiModel,
-  makePiRpcConnection,
   resolvePiModelSlug,
   piRecordField as recordField,
   piRecordNumber as recordNumber,
@@ -75,6 +74,7 @@ import {
   type PiRpcError,
   type PiRpcRecord,
 } from "./rpc.ts";
+import { makePiConnection } from "./sdk.ts";
 import {
   buildPiRpcLaunch,
   materializePiT3McpExtension,
@@ -566,7 +566,7 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
               ? Effect.void
               : yield* Effect.cached(agentScope.stop(scopeUnit));
           yield* Effect.addFinalizer(() => stopScope);
-          const connection = yield* makePiRpcConnection({
+          const connection = yield* makePiConnection({
             command: scopedLaunch.command,
             args: scopedLaunch.args,
             cwd,
@@ -2990,7 +2990,7 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
         });
         return yield* Effect.scoped(
           Effect.gen(function* () {
-            const forkConnection = yield* makePiRpcConnection({
+            const forkConnection = yield* makePiConnection({
               command: options.settings.binaryPath || "pi",
               args: [...forkLaunch.args, "--fork", sourceFile],
               cwd,

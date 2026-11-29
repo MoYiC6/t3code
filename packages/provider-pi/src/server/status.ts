@@ -27,8 +27,8 @@ import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import { buildPiRpcLaunch, resolvePiLaunchArgs } from "./mcpInjection.ts";
+import { makePiConnection } from "./sdk.ts";
 import {
-  makePiRpcConnection,
   PiRpcError,
   PiRpcTimeoutError,
   piRecordField as recordField,
@@ -157,7 +157,7 @@ const makePiDiscoveryConnection = Effect.fnUntraced(function* (
     disableTools: textGenerationLaunch,
     shortLived: true,
   });
-  const connection = yield* makePiRpcConnection({
+  const connection = yield* makePiConnection({
     command: piSettings.binaryPath || "pi",
     args: launch.args,
     cwd,

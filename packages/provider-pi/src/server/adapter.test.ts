@@ -60,6 +60,9 @@ import { loadMcpBridge } from "./mcpBridge.testkit.ts";
 import { PI_T3_SERVICE_TIER_COMMAND } from "./mcpExtensionSource.ts";
 import { turnItemOutputText } from "../../../client-runtime/src/work-log/itemDetail.ts";
 
+// These tests drive fake `pi --mode rpc` child processes.
+process.env["T3_PI_TRANSPORT"] = "rpc";
+
 const layerTest = Layer.mergeAll(
   NodeServices.layer,
   IdAllocator.layer,
