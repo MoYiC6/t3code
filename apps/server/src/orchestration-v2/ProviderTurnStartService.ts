@@ -84,10 +84,7 @@ import * as TurnItemPositionStore from "./TurnItemPositionStore.ts";
 import {
   isRestartNoteContinuation,
   pendingRestartCancelledBackgroundWork,
-  cohortWasStopped,
-  pendingStoppedDelegatedTasks,
   restartCancelledBackgroundWorkNote,
-  stoppedDelegatedTasksNote,
 } from "./RestartBackgroundNote.ts";
 
 export class ProviderTurnStartError extends Schema.TaggedError<ProviderTurnStartError>()(
@@ -1310,36 +1307,10 @@ export const layer: Layer.Layer<
         run,
         attempts: projection.attempts,
       });
-      // The turn start context omits settled tasks, so read them only after a Stop disposed some.
-      // A failed read fails the start: a turn that ran without the note would count as telling it.
-      const stoppedRunIds = projection.runs
-        .filter(
-          (source) => source.providerThreadId === run.providerThreadId && cohortWasStopped(source),
-        )
-        .map((source) => source.id);
-      const stoppedTasks =
-        stoppedRunIds.length === 0 || compactionMessageIds().has(run.userMessageId)
-          ? []
-          : pendingStoppedDelegatedTasks({
-              providerThreadId: run.providerThreadId,
-              runs: projection.runs,
-              providerTurns: projection.providerTurns,
-              attempts: projection.attempts,
-              compactionMessageIds: compactionMessageIds(),
-              subagents: (yield* projectionStore.getThreadRecords(
-                projection.thread.id,
-                ["subagents"],
-                { subagentRunIds: stoppedRunIds },
-              )).subagents,
-            });
-      const restartNote = [
+      const restartNote =
         restartCancelledWork.length === 0
           ? ""
-          : restartCancelledBackgroundWorkNote(restartCancelledWork),
-        stoppedTasks.length === 0 ? "" : stoppedDelegatedTasksNote(stoppedTasks),
-      ]
-        .filter((part) => part !== "")
-        .join("\n\n");
+          : restartCancelledBackgroundWorkNote(restartCancelledWork);
       const tokenCap = yield* handoffTokenCapConfig.pipe(
         Effect.orElseSucceed(() => DEFAULT_HANDOFF_TOKEN_CAP),
       );
@@ -2313,7 +2284,7 @@ export const layer: Layer.Layer<
       if (!runningWrite.committed) {
         return;
       }
-      // Delegated (app_owned) children run their own runs; routing them here ingests their items twice.
+      // Tasks from the removed delegate_task ran in their own threads; never route them here.
       const routableSubagents = projection.subagents.filter(
         (subagent) =>
           subagent.origin === "provider_native" &&

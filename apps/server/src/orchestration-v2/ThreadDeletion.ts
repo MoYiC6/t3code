@@ -127,61 +127,6 @@ export const planThreadDeletion = Effect.fn("ThreadDeletion.planThreadDeletion")
     });
   }
 
-  const cohortRunIds = new Set([
-    ...current.runs.filter((run) => run.delegatedCompletion !== undefined).map((run) => run.id),
-    ...current.subagents
-      .filter((task) => task.origin === "app_owned" && task.runId !== null)
-      .map((task) => task.runId!),
-  ]);
-  for (const parentRunId of cohortRunIds) {
-    // Use the projected cancellation so disposing a cohort cannot revive its run.
-    const parentRun = current.runs.find((run) => run.id === parentRunId);
-    if (parentRun === undefined) continue;
-    const cohort = parentRun.delegatedCompletion;
-    const tasks = current.subagents.filter(
-      (task) => task.origin === "app_owned" && task.runId === parentRunId,
-    );
-    yield* emitEvent({
-      type: "run.updated",
-      threadId: parentRun.threadId,
-      runId: parentRun.id,
-      ...(parentRun.rootNodeId === null ? {} : { nodeId: parentRun.rootNodeId }),
-      providerInstanceId: parentRun.providerInstanceId,
-      occurredAt: now,
-      payload: {
-        ...parentRun,
-        delegatedCompletion: {
-          disposition: "disposed",
-          nextGeneration: cohort?.nextGeneration ?? 1,
-          delivery: null,
-        },
-      },
-    });
-    for (const task of tasks) {
-      if (
-        task.completionDelivery?.state === "acknowledged" ||
-        task.completionDelivery?.state === "delivered" ||
-        task.completionDelivery?.state === "disposed"
-      ) {
-        continue;
-      }
-      yield* emitEvent({
-        type: "subagent.updated",
-        threadId: parentRun.threadId,
-        ...(task.runId === null ? {} : { runId: task.runId }),
-        nodeId: task.id,
-        driver: task.driver,
-        providerInstanceId: task.providerInstanceId,
-        occurredAt: now,
-        payload: {
-          ...task,
-          completionDelivery: { state: "disposed", observedByRunId: null },
-          updatedAt: now,
-        },
-      });
-    }
-  }
-
   for (const session of projection.providerSessions) {
     // An errored session can still own a reusable live runtime.
     if (session.status === "stopped") continue;

@@ -74,10 +74,6 @@ it("reports custom models as custom:<driver> and never instance names", () => {
 });
 
 it("drops input strings outside the schema's literals, since rejected calls are recorded too", () => {
-  expect(handoffSettings("delegate_task", { mode: "/home/me/secret" }, undefined)).toEqual({
-    targetChosen: false,
-    mode: "async",
-  });
   expect(
     handoffSettings("t3_thread_launch", { workspaceStrategy: { type: "/home/me/secret" } }, {}),
   ).toEqual({ targetChosen: false, workspace: "root" });

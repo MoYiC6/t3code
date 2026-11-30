@@ -260,7 +260,6 @@ it.effect.each(["completed", "waiting", "cancelled"] as const)(
           Layer.merge(
             Layer.mock(ThreadManagementService.ThreadManagementService)({
               getThreadRecords: () => Effect.succeed(projection),
-              recoverDelegatedTask: () => Effect.void,
               dispatch: (command) => {
                 commands.push(command);
                 return Effect.succeed({} as never);
@@ -339,62 +338,6 @@ it.effect.each([
           processLossCount: 1,
         });
     }),
-);
-
-it.effect("lets a cut blocking delegate_task wake its parent like an async task", () =>
-  Effect.gen(function* () {
-    const base = makeProjection();
-    const task = (id: string, completionWake: "settled_only" | "always", status: string) => ({
-      id: NodeId.make(id),
-      threadId,
-      runId,
-      origin: "app_owned",
-      childThreadId: ThreadId.make(`thread:${id}`),
-      driver,
-      providerInstanceId: instanceId,
-      completionWake,
-      status,
-    });
-    const projection = {
-      ...base,
-      subagents: [
-        task("task:waited", "settled_only", "running"),
-        task("task:async", "always", "running"),
-        task("task:finished", "settled_only", "completed"),
-      ],
-    } as unknown as OrchestrationV2ThreadProjection;
-    let committed: Parameters<EventSink.EventSinkV2["Service"]["commitCommand"]>[0] | undefined;
-    const recovery = yield* ProviderRuntimeRecovery.make.pipe(
-      Effect.provide(
-        Layer.mergeAll(
-          ServerSettings.layerTest({ continueThreadsAfterServerUpdate: true }),
-          Layer.mock(ProjectionStore.ProjectionStoreV2)({
-            getRecoveryThreadIds: () => Effect.succeed([threadId]),
-            getRuntimeRecoveryProjection: () => Effect.succeed(projection),
-          }),
-          Layer.mock(EventSink.EventSinkV2)({
-            commitCommand: (input) => {
-              committed = input;
-              return Effect.succeed({ committed: true, cancelledEffectCount: 0 } as never);
-            },
-          }),
-          IdAllocator.layer,
-          Layer.mock(EffectWorker.OrchestrationEffectWorkerV2)({}),
-          Layer.mock(EffectOutbox.EffectOutboxV2)({
-            reconcileAfterProcessLoss: Effect.succeed({ requeued: 0, cancelled: 0 }),
-          }),
-        ),
-      ),
-    );
-    yield* recovery.reconcile("startup");
-    const upgraded = (committed?.events ?? []).flatMap((event) =>
-      event.type === "subagent.updated" ? [event.payload] : [],
-    );
-    assert.deepEqual(
-      upgraded.map((row) => ({ id: row.id, completionWake: row.completionWake })),
-      [{ id: NodeId.make("task:waited"), completionWake: "always" }],
-    );
-  }),
 );
 
 it.effect.each(["running", "waiting"])(
@@ -483,7 +426,6 @@ it.effect("does not duplicate delivery and yields to newer user work or opt-out"
     >[0][] = [];
     const layerThreads = Layer.mock(ThreadManagementService.ThreadManagementService)({
       getThreadRecords: () => Effect.succeed(projection),
-      recoverDelegatedTask: () => Effect.void,
       dispatch: (command) => {
         commands.push(command);
         if (command.type === "message.dispatch")
@@ -956,7 +898,6 @@ it.effect("does not cancel or resume a run that completes while shutdown intent 
           ServerSettings.layerTest({ continueThreadsAfterServerUpdate: true }),
           Layer.mock(ThreadManagementService.ThreadManagementService)({
             getThreadRecords: () => Effect.succeed(projection),
-            recoverDelegatedTask: () => Effect.void,
             dispatch: () =>
               Effect.sync(() => {
                 dispatched = true;
@@ -981,7 +922,6 @@ const continuationDispatches = (
         Layer.merge(
           Layer.mock(ThreadManagementService.ThreadManagementService)({
             getThreadRecords: () => Effect.succeed(projection),
-            recoverDelegatedTask: () => Effect.void,
             dispatch: (command) => {
               if (command.type === "message.dispatch") dispatches.push(command);
               return Effect.succeed({} as never);
@@ -1214,52 +1154,6 @@ it.effect("continues again after a continuation fails before its prompt", () =>
       [failedStart.id],
     );
   }),
-);
-
-it.effect.each([
-  ["running", null, 0],
-  ["completed", "Done.", 1],
-] as const)(
-  "a parent's Stop on the task's run blocks the child only while the task is %s",
-  ([status, result, expected]) =>
-    Effect.gen(function* () {
-      const parentThreadId = ThreadId.make("thread:parent");
-      const parentRunId = RunId.make("run:parent");
-      const taskId = NodeId.make("node:task");
-      const cut = cutMidTurn();
-      const child = {
-        ...cut,
-        thread: {
-          ...cut.thread,
-          lineage: { parentThreadId, relationshipToParent: "subagent" },
-          forkedFrom: { type: "node", nodeId: taskId },
-        },
-      } as unknown as OrchestrationV2ThreadProjection;
-      const parent = {
-        thread: { id: parentThreadId },
-        subagents: [{ id: taskId, runId: parentRunId, origin: "app_owned", status, result }],
-        turnItems: [{ id: "turn-item:stop", runId: parentRunId, type: "run_interrupt_request" }],
-      };
-      let dispatched = 0;
-      yield* continueRestartedRun({ threadId, sourceRunId: runId }).pipe(
-        Effect.provide(
-          Layer.merge(
-            Layer.mock(ThreadManagementService.ThreadManagementService)({
-              getThreadRecords: (id) =>
-                Effect.succeed((id === parentThreadId ? parent : child) as never),
-              recoverDelegatedTask: () => Effect.void,
-              dispatch: () =>
-                Effect.sync(() => {
-                  dispatched += 1;
-                  return {} as never;
-                }),
-            }),
-            ServerSettings.layerTest({ continueThreadsAfterServerUpdate: true }),
-          ),
-        ),
-      );
-      assert.equal(dispatched, expected);
-    }),
 );
 
 it.effect("does not continue a run the user asked to stop before the restart", () =>
@@ -1521,39 +1415,3 @@ it.effect("skips restart discovery when no project enables continuation", () =>
     yield* recovery.prepareForShutdown;
   }),
 );
-
-it("does not continue a settled run whose only open subagent is a remote delegated task", () => {
-  const base = makeProjection();
-  for (const status of ["completed", "waiting"] as const) {
-    const projection = {
-      ...base,
-      runs: [{ ...base.runs[0]!, status }],
-      providerTurns: [{ ...base.providerTurns[0]!, status: "completed" }],
-      turnItems: [
-        {
-          id: "item:remote-delegated",
-          threadId,
-          runId,
-          nodeId: NodeId.make("task:remote"),
-          providerThreadId,
-          type: "subagent",
-          subagentId: NodeId.make("task:remote"),
-          origin: "app_owned",
-          driver,
-          providerInstanceId: instanceId,
-          childThreadId: null,
-          remoteChild: {
-            environmentId: "env:box",
-            threadId: ThreadId.make("thread:remote-child"),
-            label: "Box",
-          },
-          status: "running",
-          title: "Remote task",
-          prompt: "Check remote tests",
-          result: null,
-        },
-      ],
-    } as unknown as OrchestrationV2ThreadProjection;
-    assert.isUndefined(restartContinuationRun(projection, now), status);
-  }
-});

@@ -99,9 +99,7 @@ const makeWorker = (
         Layer.mock(CheckpointRollback.CheckpointRollbackServiceV2)({}),
         Layer.mock(RuntimeRequests.RuntimeRequestServiceV2)({}),
         Layer.mock(ThreadTitles.ThreadTitleRegenerationService)({}),
-        Layer.mock(ThreadManagement.ThreadManagementService)({
-          recoverDelegatedTask: () => Effect.void,
-        }),
+        Layer.mock(ThreadManagement.ThreadManagementService)({}),
         Layer.mock(ProjectionStore.ProjectionStoreV2)({}),
         Layer.mock(ProjectionMaintenance.ProjectionMaintenanceV2)({}),
         ServerSettings.layerTest(),

@@ -57,7 +57,7 @@ vi.mock("../auth/EnvironmentAuth.ts", async (importOriginal) => {
 const threadId = ThreadId.make("thread-1");
 const runId = RunId.make("run-1");
 
-it.effect("list includes delegated threads across pages and still leaves out subagents", () =>
+it.effect("list includes delegated and subagent threads across pages", () =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
@@ -139,7 +139,7 @@ it.effect("list includes delegated threads across pages and still leaves out sub
     }>;
     assert.deepStrictEqual(
       listed.map((entry) => entry.threadId),
-      ["root", "delegated"],
+      ["root", "child", "delegated"],
     );
   }).pipe(
     Effect.scoped,

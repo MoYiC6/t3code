@@ -120,7 +120,7 @@ const oneOf = (value: string | undefined, allowed: ReadonlyArray<string>) =>
  * Whether two resolved providers differ. Unresolved selections compare as
  * unknown rather than as a cross-provider handoff.
  */
-export const crossProvider = (caller: string, target: string) =>
+const crossProvider = (caller: string, target: string) =>
   caller === "unknown" || target === "unknown" ? undefined : caller !== target;
 
 const defined = (entries: Readonly<Record<string, unknown>>) =>
@@ -155,13 +155,6 @@ export function handoffSettings(tool: string, args: unknown, result: unknown): F
   const input = asFields(args);
   const output = asFields(result);
   switch (tool) {
-    case "delegate_task":
-      return defined({
-        targetChosen: input.target !== undefined,
-        // Rejected calls are recorded too, so input strings must match a literal.
-        mode: oneOf(stringField(input, "mode"), ["async", "wait"]) ?? "async",
-        ...(output.waitTimedOut === true ? { waitTimedOut: true } : {}),
-      });
     case "create_threads": {
       const threads = Array.isArray(input.threads) ? input.threads : [];
       return {

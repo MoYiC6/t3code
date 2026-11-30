@@ -19,8 +19,6 @@ import {
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
-import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
-import * as Layer from "effect/Layer";
 
 import {
   makeSubagentChildThread,
@@ -33,9 +31,7 @@ import {
 } from "@t3tools/provider-core/server/subagentProjection";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 
-import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
-import { resolveAutoSettlementAt } from "./ThreadSettlementService.ts";
 
 const parentThreadId = ThreadId.make("thread:subagent-snoozed-parent");
 const childThreadId = ThreadId.make("thread:subagent-awake-child");
@@ -137,87 +133,6 @@ it("resets a subagent child's snooze, title job and remote delegation but keeps 
     nodeId: parentNodeId,
   });
 });
-
-it.effect.each(["provider", "mcp"] as const)(
-  "a %s child does not inherit parent settlement protections and settles once its parent settles",
-  (creationSource) =>
-    Effect.gen(function* () {
-      const store = yield* ProjectionStore.ProjectionStoreV2;
-      const parentThread = {
-        ...makeParentThread(),
-        pinnedAt: parentCreatedAt,
-        pinOrderKey: "a0",
-        autoSettleDisabledAt: parentCreatedAt,
-      };
-      const childThread = makeSubagentChildThread({
-        parentThread,
-        childThreadId,
-        parentNodeId: NodeId.make("node:subagent-parent"),
-        activeProviderThreadId: null,
-        providerInstanceId: childProviderInstanceId,
-        modelSelection: childModelSelection,
-        title: "Child",
-        now: childCreatedAt,
-        createdBy: "agent",
-        creationSource,
-      });
-
-      assert.equal(parentThread.pinnedAt, parentCreatedAt);
-      assert.equal(parentThread.pinOrderKey, "a0");
-      assert.isNull(childThread.pinnedAt);
-      assert.isNull(childThread.pinOrderKey);
-      assert.isNull(childThread.autoSettleDisabledAt);
-
-      for (const thread of [parentThread, childThread]) {
-        yield* store.apply({
-          id: EventId.make(`event:${thread.id}`),
-          type: "thread.created",
-          threadId: thread.id,
-          occurredAt: thread.createdAt,
-          payload: thread,
-        });
-      }
-      const savedParent = yield* store.getThread(parentThreadId);
-      assert.deepEqual(savedParent.pinnedAt, parentCreatedAt);
-      assert.equal(savedParent.pinOrderKey, "a0");
-      assert.deepEqual(savedParent.autoSettleDisabledAt, parentCreatedAt);
-      // A subagent child waits for its parent, so settle the pinned parent first.
-      assert.deepEqual(yield* store.getSettlementCandidates(), []);
-      yield* store.apply({
-        id: EventId.make(`event:${parentThreadId}:settled`),
-        type: "thread.settled",
-        threadId: parentThreadId,
-        occurredAt: childCreatedAt,
-        payload: {
-          ...savedParent,
-          settledOverride: "settled",
-          settledAt: childCreatedAt,
-          pinnedAt: null,
-          pinOrderKey: null,
-        },
-      });
-      const candidates = yield* store.getSettlementCandidates();
-      assert.deepEqual(
-        candidates.map((candidate) => candidate.id),
-        [childThreadId],
-      );
-      const settledAt = resolveAutoSettlementAt({
-        thread: candidates[0]!,
-        pullRequest: null,
-        nowMs: DateTime.toEpochMillis(DateTime.add(childCreatedAt, { days: 4 })),
-        autoSettleAfterDays: 3,
-        autoSettleOnMerge: false,
-      });
-      assert.equal(settledAt && DateTime.formatIso(settledAt), DateTime.formatIso(childCreatedAt));
-    }).pipe(
-      Effect.provide(
-        ProjectionStore.layer.pipe(
-          Layer.provide(NodeCrypto.layerDigest),
-          Layer.provideMerge(SqlitePersistence.layerMemory),
-        ),
-      ),
-    ),
-);
 
 function taskFixture() {
   const projection = ProjectionStore.emptyProjection({

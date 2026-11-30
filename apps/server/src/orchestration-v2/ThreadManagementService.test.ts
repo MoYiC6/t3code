@@ -56,13 +56,8 @@ it("stamps authoritative provenance on commands that create threads or messages"
     interactionMode: "default",
     branch: null,
     worktreePath: null,
-    // A client cannot claim a linked environment's origin, or a parent there.
+    // A client cannot claim a linked environment's origin.
     linkOrigin: { sessionId: "forged", label: "Somewhere else" },
-    delegatedFrom: {
-      environmentId: EnvironmentId.make("environment:elsewhere"),
-      threadId: ThreadId.make("thread:elsewhere"),
-      title: "Somewhere else",
-    },
     // A client's message goes through intake; only the server folds one into the creation.
     initialMessage: {
       messageId: MessageId.make("message:thread-management:forged"),
@@ -409,7 +404,7 @@ it.effect("waitForThread can wait past an ended run for the thread's delegated w
         Layer.mock(Orchestrator.OrchestratorV2)({
           getThreadEventSequence: () => Effect.succeed(0),
           restartContinuationPending: () => Effect.succeed(false),
-          delegatedTaskResultPending: () => Effect.succeed(false),
+          threadResultPending: () => Effect.succeed(false),
           streamStoredEventsFrom: (input) =>
             input?.eventType === "subagent.updated"
               ? Stream.fromEffect(Deferred.succeed(subscribed, undefined)).pipe(
@@ -594,7 +589,7 @@ it.effect("waitForThread settles delegated work on a thread rolled back past its
         Layer.mock(Orchestrator.OrchestratorV2)({
           getThreadEventSequence: () => Effect.succeed(0),
           restartContinuationPending: () => Effect.succeed(false),
-          delegatedTaskResultPending: () => Effect.succeed(false),
+          threadResultPending: () => Effect.succeed(false),
           streamStoredEventsFrom: () => Stream.never,
           getThreadRecords: () =>
             Effect.succeed({

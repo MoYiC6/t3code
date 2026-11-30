@@ -60,7 +60,7 @@ const layerTest = OrchestrationMilestones.layer.pipe(
   ),
 );
 
-it.effect("tells each thread transition once, with its lineage", () =>
+it.effect("tells each thread transition once", () =>
   Effect.gen(function* () {
     const orchestrator = yield* Orchestrator.OrchestratorV2;
     const projections = yield* ProjectionStore.ProjectionStoreV2;
@@ -86,30 +86,13 @@ it.effect("tells each thread transition once, with its lineage", () =>
       commandId: CommandId.make("start-milestone-parent"),
       threadId: parentThreadId,
       messageId: MessageId.make("message:milestone-parent"),
-      text: "Delegate the research",
+      text: "Do the research",
       attachments: [],
       dispatchMode: { type: "start_immediately" },
       createdBy: "user",
       creationSource: "web",
     });
     const parentRun = (yield* projections.getThreadProjection(parentThreadId)).runs[0]!;
-    yield* orchestrator.dispatch({
-      type: "delegated_task.request",
-      commandId: CommandId.make("delegate-milestone-task"),
-      parentThreadId,
-      parentRunId: parentRun.id,
-      parentNodeId: parentRun.rootNodeId!,
-      task: "Research the sources",
-      completionWake: "settled_only",
-      modelSelection,
-      runtimeMode: "full-access",
-      interactionMode: "default",
-      createdBy: "agent",
-      creationSource: "mcp",
-    });
-    const childThreadId = (yield* projections.getThreadProjection(parentThreadId)).subagents[0]!
-      .childThreadId!;
-    const childRun = (yield* projections.getThreadRecords(childThreadId, ["runs"])).runs[0]!;
     const parent = yield* projections.getThread(parentThreadId);
     const now = yield* DateTime.now;
     const base = (id: string, threadId: ThreadId) => ({
@@ -205,7 +188,6 @@ it.effect("tells each thread transition once, with its lineage", () =>
       ended("event:parent-done", parentRun, "completed"),
       // A later update of a settled run is not a second settlement.
       ended("event:parent-done-again", parentRun, "completed"),
-      ended("event:child-failed", childRun, "failed"),
       request("event:asked", "pending"),
       request("event:answered", "resolved"),
       shared("event:guest-asked", [guestMessage("guest:one", "pending")]),
@@ -221,7 +203,7 @@ it.effect("tells each thread transition once, with its lineage", () =>
       yield* feeder.handle(event);
     }
 
-    const { events } = yield* hub.recent({ filter: { includeSubagentChildren: true } });
+    const { events } = yield* hub.recent();
     assert.deepStrictEqual(
       events.map((event) => [
         event.id,
@@ -231,7 +213,6 @@ it.effect("tells each thread transition once, with its lineage", () =>
       ]),
       [
         [`thread.run_settled:${parentRun.id}`, parentThreadId, null, false],
-        [`thread.run_settled:${childRun.id}`, childThreadId, parentThreadId, true],
         ["thread.needs_input:request:milestone", parentThreadId, null, false],
         ["thread.input_resolved:request:milestone", parentThreadId, null, false],
         ["thread.guest_request:guest:one", parentThreadId, null, false],
@@ -241,8 +222,7 @@ it.effect("tells each thread transition once, with its lineage", () =>
         ["pr.watch_wake:message:pr-wake", parentThreadId, null, false],
       ],
     );
-    const [, child, asked, answered, , sent, , closed, woke] = events;
-    assert.deepInclude(child, { outcome: "failed", projectId: parent.projectId });
+    const [, asked, answered, , sent, , closed, woke] = events;
     assert.deepInclude(asked, { kind: "approval" });
     assert.deepInclude(answered, { resolution: "resolved", actor: { type: "user" } });
     assert.deepInclude(sent, { resolution: "sent" });
@@ -252,10 +232,5 @@ it.effect("tells each thread transition once, with its lineage", () =>
       watchEnded: true,
       summary: "#7: checks passed",
     });
-    // A subscriber that did not ask for children never hears of the child's run.
-    assert.notInclude(
-      (yield* hub.recent()).events.map((event) => event.threadId),
-      childThreadId,
-    );
   }).pipe(Effect.provide(layerTest)),
 );

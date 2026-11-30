@@ -198,13 +198,12 @@ export const OrchestrationV2AppThreadLineage = Schema.Struct({
 export type OrchestrationV2AppThreadLineage = typeof OrchestrationV2AppThreadLineage.Type;
 
 /**
- * Subagents and side chats live inside their parent's view, and a workflow run's agent steps
- * inside the run's, never in thread lists.
+ * Side chats live inside their parent's view, and a workflow run's agent steps inside the
+ * run's, never in thread lists. Subagent threads come only from the removed delegate_task,
+ * so they list like any other thread.
  */
 export const isListedThreadLineage = (lineage: OrchestrationV2AppThreadLineage): boolean =>
-  lineage.relationshipToParent !== "subagent" &&
-  lineage.sideChat !== true &&
-  lineage.workflowStep !== true;
+  lineage.sideChat !== true && lineage.workflowStep !== true;
 
 export const OrchestrationV2ContextTransferType = Schema.Literals([
   "fork",
@@ -609,12 +608,6 @@ export function applyOrchestrationV2ThreadVisit<Thread extends OrchestrationV2Ap
 }
 
 /** A thread another agent drives: a local subagent or a task delegated from a linked environment. */
-export const isDelegatedAppThread = (
-  thread: Pick<OrchestrationV2AppThread, "lineage" | "delegatedFrom">,
-): boolean =>
-  // MCP-launched threads store `delegatedFrom: null` at runtime, so check both absent shapes.
-  thread.lineage.relationshipToParent === "subagent" || thread.delegatedFrom != null;
-
 /** Provider-native children cannot receive messages; T3 delegate_task children can. */
 export function isProviderNativeSubagentThread(
   thread: Pick<OrchestrationV2AppThread, "lineage" | "creationSource">,
@@ -2547,15 +2540,11 @@ export function isLiveSubagentShell(
  * linked environment never is: only the client knows whether it lists it under its parent.
  */
 export function isOlderSettledThreadShell(
-  thread: Pick<
-    OrchestrationV2ThreadShell,
-    "lineage" | "delegatedFrom" | "settledOverride" | "settledAt"
-  >,
+  thread: Pick<OrchestrationV2ThreadShell, "lineage" | "settledOverride" | "settledAt">,
   beforeMs: number,
 ): boolean {
   return (
     isListedThreadLineage(thread.lineage) &&
-    thread.delegatedFrom == null &&
     thread.settledOverride === "settled" &&
     thread.settledAt !== null &&
     DateTime.toEpochMillis(thread.settledAt) < beforeMs
@@ -3336,11 +3325,6 @@ export const OrchestrationV2Command = Schema.Union([
     commandId: CommandId,
     threadId: ThreadId,
     reason: Schema.optional(Schema.String),
-    /**
-     * False when the caller stops the thread's delegated tasks itself, as the server's tree walks
-     * do under their caller's dispatch limit. Otherwise Stop also stops every task under the thread.
-     */
-    stopDelegatedTasks: Schema.optional(Schema.Boolean),
   }),
   Schema.Struct({
     type: Schema.Literal("thread.create"),
@@ -3358,8 +3342,6 @@ export const OrchestrationV2Command = Schema.Union([
     toolOverrides: Schema.optional(ThreadToolOverrides),
     /** Only the server sets this; a client's thread.create never carries one. */
     linkOrigin: Schema.optional(OrchestrationV2LinkOrigin),
-    /** Only the server sets this, with `linkOrigin`, for a linked environment's delegated task. */
-    delegatedFrom: Schema.optional(OrchestrationV2DelegatedFrom),
     /** Only the server sets this, for a thread that is a workflow run's agent step. */
     workflowRun: Schema.optional(OrchestrationV2WorkflowOrigin),
     importedNativeThread: Schema.optional(
@@ -3667,13 +3649,6 @@ export const OrchestrationV2Command = Schema.Union([
     usageLimitRecoveryRequestId: Schema.optional(CommandId),
     deliveryIntent: Schema.optional(Schema.Literals(["auto", "steer", "restart"])),
     explicitQueue: Schema.optional(Schema.Literal(true)),
-    delegatedCompletion: Schema.optional(
-      Schema.Struct({
-        parentRunId: RunId,
-        generation: PositiveInt,
-        taskIds: Schema.Array(NodeId),
-      }),
-    ),
     dispatchMode: Schema.Union([
       Schema.Struct({
         type: Schema.Literal("defer_start"),
@@ -3690,12 +3665,6 @@ export const OrchestrationV2Command = Schema.Union([
     commandId: CommandId,
     threadId: ThreadId,
     runId: RunId,
-  }),
-  Schema.Struct({
-    type: Schema.Literal("notification.delivery.accept"),
-    commandId: CommandId,
-    threadId: ThreadId,
-    messageId: MessageId,
   }),
   Schema.Struct({
     type: Schema.Literal("prepared-run.progress"),
@@ -3819,43 +3788,6 @@ export const OrchestrationV2Command = Schema.Union([
     createdAt: Schema.optional(Schema.DateTimeUtc),
   }),
   Schema.Struct({
-    type: Schema.Literal("delegated_task.request"),
-    ...OrchestrationV2CreationFields,
-    commandId: CommandId,
-    parentThreadId: ThreadId,
-    parentRunId: RunId,
-    parentNodeId: NodeId,
-    task: TrimmedNonEmptyString,
-    title: Schema.optional(TrimmedNonEmptyString),
-    modelSelection: ModelSelection,
-    runtimeMode: RuntimeMode,
-    interactionMode: ProviderInteractionMode,
-    workspaceStrategy: Schema.optional(OrchestrationV2ThreadLaunchWorkspaceStrategy),
-    // Defaults to settled_only; fire-and-forget wakes require always.
-    completionWake: Schema.optional(Schema.Literals(["always", "settled_only"])),
-    createdAt: Schema.optional(Schema.DateTimeUtc),
-  }),
-  Schema.Struct({
-    type: Schema.Literal("delegated_task.wake-policy"),
-    commandId: CommandId,
-    parentThreadId: ThreadId,
-    taskId: NodeId,
-    completionWake: Schema.Literals(["always", "settled_only"]),
-  }),
-  Schema.Struct({
-    type: Schema.Literal("delegated_task.completion-delivery.acknowledge"),
-    commandId: CommandId,
-    parentThreadId: ThreadId,
-    taskId: NodeId,
-    observedByRunId: Schema.NullOr(RunId),
-  }),
-  Schema.Struct({
-    type: Schema.Literal("delegated_task.completion-delivery.dispose"),
-    commandId: CommandId,
-    parentThreadId: ThreadId,
-    taskId: NodeId,
-  }),
-  Schema.Struct({
     type: Schema.Literal("thread.created.record"),
     commandId: CommandId,
     parentThreadId: ThreadId,
@@ -3963,60 +3895,6 @@ const OrchestrationV2InternalCommand = Schema.Union([
         sections: Schema.optional(Schema.Array(PullRequestWakeSection)),
       }),
     ),
-  }),
-  /**
-   * Records a delegated task that runs in a linked environment: the task, its
-   * node and its turn item on the parent, as `delegated_task.request` does,
-   * without a child thread here. `remoteChild` is the thread already launched
-   * there. The ids derive from `commandId`, so a retry records nothing new.
-   */
-  Schema.Struct({
-    type: Schema.Literal("delegated_task.remote.request"),
-    commandId: CommandId,
-    parentThreadId: ThreadId,
-    parentRunId: RunId,
-    parentNodeId: NodeId,
-    task: TrimmedNonEmptyString,
-    title: Schema.optional(TrimmedNonEmptyString),
-    driver: ProviderDriverKind,
-    modelSelection: ModelSelection,
-    remoteChild: OrchestrationV2RemoteTaskChild,
-    completionWake: Schema.optional(Schema.Literals(["always", "settled_only"])),
-  }),
-  /**
-   * Completes a delegated task that ran in a linked environment, with what its
-   * thread there ended as. The parent wakes exactly as for a child here. A
-   * task that already has a result keeps it; `stoppedThere` is still recorded,
-   * and without it (a Stop or cancel here) the task owes a stop there instead.
-   */
-  Schema.Struct({
-    type: Schema.Literal("delegated_task.remote.complete"),
-    commandId: CommandId,
-    parentThreadId: ThreadId,
-    taskId: NodeId,
-    status: Schema.Literals(["completed", "failed", "cancelled", "interrupted"]),
-    result: Schema.String,
-    executedModel: Schema.optional(Schema.String),
-    /**
-     * `ran-out`: the run there ended by itself; `stopped`: a stop from here reached it. Either
-     * sets `remoteChild.stoppedThere` on a task this report completes. On a task already
-     * cancelled or stopped here only `stopped` does, since a run that ended by itself leaves
-     * the stop owed for whatever follows it.
-     */
-    stoppedThere: Schema.optional(Schema.Literals(["ran-out", "stopped"])),
-    /** The stop generation this report acknowledges; absent for the original unnumbered stop. */
-    stopCount: Schema.optional(NonNegativeInt),
-  }),
-  /**
-   * Owes a stop to the thread there of a remote task that already has its result, as Stop on
-   * a parent stops a finished child here. The task keeps its status, result and completion
-   * delivery; its follower sends the stop and reports it with `delegated_task.remote.complete`.
-   */
-  Schema.Struct({
-    type: Schema.Literal("delegated_task.remote.stop"),
-    commandId: CommandId,
-    parentThreadId: ThreadId,
-    taskId: NodeId,
   }),
   Schema.Struct({
     type: Schema.Literal("checkpoint.rollback.fail"),

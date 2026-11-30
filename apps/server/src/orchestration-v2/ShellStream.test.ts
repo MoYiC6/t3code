@@ -1,6 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
 import type {
-  ApplicationStoredEvent,
   OrchestrationV2ShellSnapshot,
   OrchestrationV2ShellStreamItem,
   OrchestrationV2ThreadShell,
@@ -17,15 +16,12 @@ import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 
 import {
-  activeShellRowsForSubscriber,
   bufferShellLiveStream,
   composeShellStreamWithEnrichment,
   dedupeShellEnrichment,
-  omitIdleSubagentShells,
   omitOlderSettledShells,
   shellStreamItemFromEnrichmentRefresh,
   shellStreamItemsFromInitialSnapshot,
-  shouldPublishShellApplicationEvent,
   skipUnchangedThreadShells,
 } from "./ShellStream.ts";
 
@@ -36,57 +32,6 @@ const emptyShellSnapshot = {
   threads: [],
   archivedThreads: [],
 } as OrchestrationV2ShellSnapshot;
-
-describe("subagent shell events", () => {
-  const stored = (threadId: string, type: string, itemType = "command_execution") =>
-    ({ event: { threadId, type, payload: { type: itemType } } }) as ApplicationStoredEvent;
-
-  it("keeps regular threads and subagent state changes while omitting subagent transcript updates", () => {
-    const subagents = new Set(["child"]);
-    expect(
-      shouldPublishShellApplicationEvent(stored("parent", "turn-item.updated"), subagents),
-    ).toBe(true);
-    expect(
-      shouldPublishShellApplicationEvent(stored("child", "turn-item.updated"), subagents),
-    ).toBe(false);
-    for (const itemType of ["secret_request", "link_request", "user_message"]) {
-      expect(
-        shouldPublishShellApplicationEvent(
-          stored("child", "turn-item.updated", itemType),
-          subagents,
-        ),
-      ).toBe(true);
-    }
-    expect(shouldPublishShellApplicationEvent(stored("child", "node.updated"), subagents)).toBe(
-      false,
-    );
-    expect(
-      shouldPublishShellApplicationEvent(stored("child", "runtime-request.updated"), subagents),
-    ).toBe(true);
-    expect(shouldPublishShellApplicationEvent(stored("child", "run.updated"), subagents)).toBe(
-      true,
-    );
-  });
-
-  it("tracks subagents created after the subscription starts", () => {
-    const subagents = new Set<string>();
-    const created = {
-      event: {
-        threadId: "new-child",
-        type: "thread.created",
-        payload: { lineage: { relationshipToParent: "subagent" } },
-      },
-    } as ApplicationStoredEvent;
-    expect(shouldPublishShellApplicationEvent(created, subagents)).toBe(true);
-    expect(
-      shouldPublishShellApplicationEvent(stored("new-child", "message.updated"), subagents),
-    ).toBe(false);
-    expect(
-      shouldPublishShellApplicationEvent(stored("new-child", "thread.deleted"), subagents),
-    ).toBe(true);
-    expect(subagents.has("new-child")).toBe(true);
-  });
-});
 
 it.effect("coalesces a slow shell subscriber by identity and location in sequence order", () =>
   Effect.gen(function* () {
@@ -147,75 +92,6 @@ it.effect("coalesces a slow shell subscriber by identity and location in sequenc
 function shellFixture(overrides: Partial<OrchestrationV2ThreadShell>): OrchestrationV2ThreadShell {
   return { id: "thread-a", archivedAt: null, ...overrides } as OrchestrationV2ThreadShell;
 }
-
-describe("omitIdleSubagentShells", () => {
-  const row = (
-    id: string,
-    parent: string | null,
-    overrides: Partial<OrchestrationV2ThreadShell> = {},
-  ) =>
-    shellFixture({
-      id: ThreadId.make(id),
-      lineage: {
-        parentThreadId: parent === null ? null : ThreadId.make(parent),
-        relationshipToParent: parent === null ? null : "subagent",
-        rootThreadId: ThreadId.make("root"),
-      },
-      status: "completed",
-      activityRunStatus: null,
-      pendingRuntimeRequest: null,
-      pendingBackgroundTasks: [],
-      ...overrides,
-    });
-
-  it("drops idle leaf children but keeps live ones and the middle of nested chains", () => {
-    const threads = [
-      row("root", null),
-      row("idle", "root"),
-      row("running", "root", { activityRunStatus: "running" }),
-      row("queued", "root", { status: "queued" }),
-      row("asking", "root", {
-        pendingRuntimeRequest: {
-          id: "request" as never,
-          kind: "user_input",
-          createdAt: DateTime.makeUnsafe(0),
-        },
-      }),
-      row("background", "root", {
-        pendingBackgroundTasks: [{ kind: "subagent" } as never],
-      }),
-      // Idle, but a woken grandchild walks through it to reach the root's badge.
-      row("middle", "root"),
-      row("grandchild", "middle"),
-    ];
-    expect(omitIdleSubagentShells(threads).map((thread) => thread.id)).toEqual([
-      "root",
-      "running",
-      "queued",
-      "asking",
-      "background",
-      "middle",
-    ]);
-  });
-
-  it("still filters the transcript events of omitted children for a subscriber that opts in", () => {
-    const threads = [row("root", null), row("idle", "root")];
-    const omitted = activeShellRowsForSubscriber(threads, true);
-    expect(omitted.threads.map((thread) => thread.id)).toEqual(["root"]);
-    expect(
-      shouldPublishShellApplicationEvent(
-        {
-          event: {
-            threadId: "idle",
-            type: "turn-item.updated",
-            payload: { type: "command_execution" },
-          },
-        } as ApplicationStoredEvent,
-        omitted.subagentThreadIds,
-      ),
-    ).toBe(false);
-  });
-});
 
 describe("omitOlderSettledShells", () => {
   const DAY = 24 * 60 * 60 * 1000;
@@ -289,24 +165,12 @@ describe("omitOlderSettledShells", () => {
     expect(result.olderSettled.counts).toEqual([]);
   });
 
-  it("keeps older rows that are snoozed, live, or above a kept subagent or side chat, and still counts them", () => {
+  it("keeps older rows that are snoozed, live, or above a kept side chat, and still counts them", () => {
     const threads = [
       ...newest,
       row("snoozed", 30, { snoozedUntil: DateTime.makeUnsafe(101 * DAY) }),
       row("woke", 30, { snoozedUntil: DateTime.makeUnsafe(99 * DAY) }),
       row("running", 30, { activityRunStatus: "running" }),
-      row("parent", 30),
-      shellFixture({
-        id: ThreadId.make("child"),
-        projectId: ProjectId.make("project-a"),
-        lineage: {
-          parentThreadId: ThreadId.make("parent"),
-          relationshipToParent: "subagent",
-          rootThreadId: ThreadId.make("parent"),
-        },
-        settledOverride: null,
-        settledAt: null,
-      }),
       row("side-chat-parent", 30),
       row("side-chat", null, {
         lineage: {
@@ -321,27 +185,10 @@ describe("omitOlderSettledShells", () => {
     expect(result.threads.map((thread) => thread.id).slice(25)).toEqual([
       "snoozed",
       "running",
-      "parent",
-      "child",
       "side-chat-parent",
       "side-chat",
     ]);
-    expect(result.olderSettled.counts).toEqual([{ projectId: "project-a", count: 5 }]);
-  });
-
-  // Clients list a task delegated from a linked environment under its parent there, so an older
-  // one counted here and dropped from the shell is a Settled row "Show N more" never shows.
-  it("does not count an older task delegated from a linked environment as a Settled row", () => {
-    const delegated = row("delegated", 30, {
-      delegatedFrom: {
-        environmentId: "environment-a",
-        threadId: ThreadId.make("parent-elsewhere"),
-        title: "Parent",
-      },
-    } as Partial<OrchestrationV2ThreadShell>);
-    const result = omit([...newest, delegated]);
-    expect(result.olderSettled.counts).toEqual([]);
-    expect(result.threads.map((thread) => thread.id)).toContain("delegated");
+    expect(result.olderSettled.counts).toEqual([{ projectId: "project-a", count: 4 }]);
   });
 });
 

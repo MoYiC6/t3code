@@ -8,7 +8,6 @@ import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { visibleThreadPullRequests } from "@t3tools/shared/threadPullRequests";
 import {
   CommandId,
-  isDelegatedAppThread,
   isOrchestrationV2WorkActive,
   type ThreadId,
   type OrchestrationV2DomainEvent,
@@ -383,29 +382,13 @@ export const make = Effect.gen(function* () {
       if (nowMs - readAtMs >= QUIET_SYNC_INTERVAL_MS) quietOpenReadAt.delete(key);
     }
     // Merge events resweep all candidates because unlinked threads settle through branch lookup.
-    const candidates = threads.filter(
-      (thread) =>
-        (automaticSettlementEnabled || isDelegatedAppThread(thread)) &&
-        isAutoSettlementCandidate(thread, nowMs),
-    );
+    const candidates = automaticSettlementEnabled
+      ? threads.filter((thread) => isAutoSettlementCandidate(thread, nowMs))
+      : [];
 
     // Runs per candidate thread, thousands per sweep on busy servers; the sweep owns the span.
     const settleThread = Effect.fnUntraced(
       function* (thread: (typeof candidates)[number], pullRequest: SettlementPullRequest | null) {
-        if (isDelegatedAppThread(thread)) {
-          if (yield* terminals.hasActiveSubprocess({ threadId: thread.id })) return null;
-          // The store returns a subagent once its parent is done, or once its own run ended and
-          // the parent holds its result. A task delegated from a linked environment has no parent
-          // here, so it settles once its own work is done. Neither runs its own lookup.
-          const uuid = yield* random.uuidV4();
-          yield* orchestrator.dispatch({
-            type: "thread.auto-settle",
-            commandId: CommandId.make(`server:auto-settle:${thread.id}:${uuid}`),
-            threadId: thread.id,
-            snapshotAt: thread.updatedAt,
-          });
-          return null;
-        }
         // thread.auto-settle does not recheck settings, so read them per decision; reads are cached.
         const currentSettings = resolveProjectSettings(
           yield* settingsService.getSettings,
@@ -450,7 +433,6 @@ export const make = Effect.gen(function* () {
     const lookupCandidates = (yield* Effect.forEach(
       candidates,
       (thread) => {
-        if (isDelegatedAppThread(thread)) return settleThread(thread, null);
         const projectSettings = resolveProjectSettings(settings, thread.projectId).settings;
         // Skip no-op decisions; actual settlement still reads fresh settings before dispatch.
         const settledAt = resolveAutoSettlementAt({

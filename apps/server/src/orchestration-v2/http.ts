@@ -84,10 +84,7 @@ export const layer = HttpApiBuilder.group(
     );
 
     const loadShellSnapshot = Effect.fn("http.orchestration.loadShellSnapshot")(
-      function* (options: {
-        readonly omitIdleSubagents: boolean;
-        readonly omitOlderSettled: boolean;
-      }) {
+      function* (options: { readonly omitOlderSettled: boolean }) {
         const { snapshot } = yield* loadSubscriberShellSnapshot({
           sql,
           listShellIndex: threadManagement.listActiveShellIndex(),
@@ -107,7 +104,6 @@ export const layer = HttpApiBuilder.group(
 
     // A client that holds rows names their cursor; a small answer tells it to keep them.
     const answerShellSnapshot = Effect.fn("http.orchestration.answerShellSnapshot")((query: {
-      readonly omitIdleSubagents?: string;
       readonly omitOlderSettled?: string;
       readonly resumeFrom?: string;
     }) => {
@@ -116,7 +112,6 @@ export const layer = HttpApiBuilder.group(
         events: applicationEvents,
         resumeFrom: Number.isSafeInteger(resumeFrom) && resumeFrom >= 0 ? resumeFrom : undefined,
         loadSnapshot: loadShellSnapshot({
-          omitIdleSubagents: query.omitIdleSubagents === "1",
           omitOlderSettled: query.omitOlderSettled === "1",
         }),
       });

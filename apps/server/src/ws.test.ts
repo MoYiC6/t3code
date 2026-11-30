@@ -364,7 +364,6 @@ const resumeSkipsUnknownTypes = (scope: "thread" | "shell") =>
       Effect.provideService(ThreadManagement.ThreadManagementService, {
         ensureLegacyTranscript: () => Effect.void,
         getShellSnapshot: () => Effect.die("shell resume must not load a full snapshot"),
-        listActiveSubagentThreadIds: () => Effect.succeed([]),
         streamStoredEventsFrom: (
           input: Parameters<
             ThreadManagement.ThreadManagementService["Service"]["streamStoredEventsFrom"]
@@ -518,7 +517,6 @@ it.effect("shell groups read distinct threads once and keep each event's own seq
           ),
         ),
         Effect.provideService(ThreadManagement.ThreadManagementService, {
-          listActiveSubagentThreadIds: () => Effect.succeed([]),
           getShellSnapshot: (options?: { readonly threadIds?: ReadonlyArray<string> }) =>
             Effect.suspend(() => {
               shellReads.push(options?.threadIds);
@@ -732,10 +730,7 @@ it.effect("shell snapshots omit idle children and older settled threads only on 
       shell("remote-parent", null, null, 40),
       shell("remote-child-parent", "parent", null),
     ];
-    const firstSnapshot = (input: {
-      readonly omitIdleSubagents?: boolean;
-      readonly omitOlderSettled?: boolean;
-    }) =>
+    const firstSnapshot = (input: { readonly omitOlderSettled?: boolean }) =>
       subscribeOrchestrationV2Shell(input).pipe(
         Effect.flatMap((stream) => stream.pipe(Stream.take(1), Stream.runCollect)),
         Effect.map(([item]) => (item?.kind === "snapshot" ? item.snapshot : null)),
@@ -788,17 +783,10 @@ it.effect("shell snapshots omit idle children and older settled threads only on 
       threads.map((thread) => thread.id),
     );
     assert.isUndefined(full?.olderSettled);
-    const withoutChildren = yield* firstSnapshot({ omitIdleSubagents: true });
-    assert.deepEqual(
-      withoutChildren?.threads.map((thread) => thread.id),
-      ["parent", "live", ...recent, "old", "remote-parent", "remote-child-parent"],
-    );
-    // A linked environment's clients nest its task under its parent, so that parent stays: an
-    // older settled thread or an idle subagent.
-    const withoutOld = yield* firstSnapshot({ omitIdleSubagents: true, omitOlderSettled: true });
+    const withoutOld = yield* firstSnapshot({ omitOlderSettled: true });
     assert.deepEqual(
       withoutOld?.threads.map((thread) => thread.id),
-      ["parent", "live", ...recent, "remote-parent", "remote-child-parent"],
+      ["parent", "idle", "live", ...recent, "remote-child-parent"],
     );
     assert.deepEqual(withoutOld?.olderSettled?.counts, [
       { projectId: ProjectId.make("project"), count: 2 },
@@ -2319,7 +2307,6 @@ it.effect.each([
           getThreadSnapshot: () => Effect.die("snapshot"),
           listActiveShellIndex: () => Effect.die("snapshot"),
           readShellSnapshot: () => Effect.die("snapshot"),
-          listActiveSubagentThreadIds: () => Effect.die("replay"),
         } as unknown as ThreadManagement.ThreadManagementService["Service"]),
         Effect.provideService(ProjectStore.ProjectStoreV2, {
           listShells: () => Effect.succeed([]),
@@ -2445,7 +2432,6 @@ it.effect.each(["thread", "shell"] as const)(
           getThreadSnapshot: () => Effect.die("snapshot"),
           listActiveShellIndex: () => Effect.die("snapshot"),
           readShellSnapshot: () => Effect.die("snapshot"),
-          listActiveSubagentThreadIds: () => Effect.succeed([]),
         } as unknown as ThreadManagement.ThreadManagementService["Service"]),
         Effect.provideService(ProjectStore.ProjectStoreV2, {
           listShells: () => Effect.succeed([]),
@@ -2565,7 +2551,6 @@ it.effect.each([
           getThreadSnapshot: () => Effect.die("snapshot"),
           listActiveShellIndex: () => Effect.die("snapshot"),
           readShellSnapshot: () => Effect.die("snapshot"),
-          listActiveSubagentThreadIds: () => Effect.succeed([]),
           streamStoredEventsFrom: () => Stream.empty,
         } as unknown as ThreadManagement.ThreadManagementService["Service"]),
         Effect.provideService(ProjectStore.ProjectStoreV2, {

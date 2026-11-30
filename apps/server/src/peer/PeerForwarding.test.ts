@@ -59,7 +59,7 @@ interface Seen {
   readonly launches: ReadonlyArray<ThreadLaunch.ThreadLaunchInput>;
   readonly projects: ReadonlyArray<ProjectService.ProjectCreateInput>;
   readonly clones: ReadonlyArray<SourceControlCloneRepositoryInput>;
-  /** Commands dispatched and delegated-task stops, as `<type> <threadId>`. */
+  /** Commands dispatched, as `<type> <threadId>`. */
   readonly stops: ReadonlyArray<string>;
 }
 const nothingSeen: Seen = {
@@ -147,11 +147,6 @@ const boxThreads = (seen: Ref.Ref<Seen>, linkSession: Ref.Ref<string>) => {
           ],
         } as never),
       ),
-    stopDelegatedTasks: (input) =>
-      Ref.update(seen, (current) => ({
-        ...current,
-        stops: [...current.stops, `delegated-tasks.stop ${input.threadId}`],
-      })),
     waitForThread: (input) =>
       Ref.update(seen, (current) => ({ ...current, waits: [...current.waits, input] })).pipe(
         Effect.as({ threadId: input.threadId, run: run("completed"), timedOut: false }),
@@ -454,7 +449,7 @@ it.effect("an agent here works on a linked environment's threads within its own 
       expect((yield* Ref.get(seen)).sends).toHaveLength(1);
 
       // stop=true stops the thread there as its Stop button does: the whole
-      // thread and the tasks it delegated, not just the running turn.
+      // thread, not just the running turn.
       const stopped = yield* a.call("thread:laptop-full", "t3_thread_interrupt", {
         environmentId: box.environmentId,
         threadId: boxThread,
@@ -466,10 +461,7 @@ it.effect("an agent here works on a linked environment's threads within its own 
         runId: boxRun,
         status: "interrupt_requested",
       });
-      expect((yield* Ref.get(seen)).stops).toEqual([
-        `thread.stop ${boxThread}`,
-        `delegated-tasks.stop ${boxThread}`,
-      ]);
+      expect((yield* Ref.get(seen)).stops).toEqual([`thread.stop ${boxThread}`]);
     }),
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );

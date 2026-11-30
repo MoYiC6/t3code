@@ -33,7 +33,7 @@ const REPORT_VERSION = 2;
 
 /**
  * Where the run's starting message came from. Most turns start without a
- * person (provider continuations, agent sends, delegated subagents), so
+ * person (provider continuations, agent sends, subagents), so
  * reports need this to tell user turns apart.
  */
 export interface ProviderTurnOrigin {

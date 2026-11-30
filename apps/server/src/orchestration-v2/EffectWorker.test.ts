@@ -674,48 +674,6 @@ it.effect("terminalizes a process-bound claim when success settlement fails", ()
   }),
 );
 
-it.effect("settles a delegated child once its restart continuation fails for good", () =>
-  Effect.gen(function* () {
-    const timestamp = DateTime.formatIso(yield* DateTime.now);
-    const events = yield* Ref.make<ReadonlyArray<string>>([]);
-    const recovered = yield* Ref.make<ReadonlyArray<ThreadId>>([]);
-    const layer = layerExecutorFor({
-      events,
-      continueAfterRestart: true,
-      threads: {
-        getThreadRecords: () => Effect.fail(new Error("provider instance removed") as never),
-        recoverDelegatedTask: (childThreadId) =>
-          Ref.update(recovered, (ids) => [...ids, childThreadId]),
-      },
-    });
-    const effect: EffectOutbox.OrchestrationEffectV2 = {
-      id: `effect:restart-continuation:${runId}`,
-      commandId: CommandId.make("command:restart-continuation-failure"),
-      threadId,
-      request: { type: "provider-runtime.continue", sourceRunId: runId },
-      status: "running",
-      attemptCount: 1,
-      availableAt: timestamp,
-      leaseOwner: "test-worker",
-      createdAt: timestamp,
-      updatedAt: timestamp,
-      completedAt: null,
-      lastError: null,
-    };
-    yield* Effect.gen(function* () {
-      const executor = yield* EffectWorker.OrchestrationEffectExecutorV2;
-      assert.isTrue(
-        Exit.isFailure(yield* Effect.exit(executor.execute(effect, { willRetry: true }))),
-      );
-      assert.deepEqual(yield* Ref.get(recovered), []);
-      assert.isTrue(
-        Exit.isFailure(yield* Effect.exit(executor.execute(effect, { willRetry: false }))),
-      );
-      assert.deepEqual(yield* Ref.get(recovered), [threadId]);
-    }).pipe(Effect.provide(layer));
-  }),
-);
-
 it.effect.each(["confirmed", "unconfirmed", "failed"] as const)(
   "a native subagent stop only repairs %s provider evidence",
   (outcome) =>
@@ -824,8 +782,6 @@ it.effect.each([3, 4])(
             } as unknown as OrchestrationV2ThreadProjection),
           dispatch: () =>
             Ref.update(events, (entries) => [...entries, "dispatch"]).pipe(Effect.as({} as never)),
-          recoverDelegatedTask: () =>
-            Ref.update(events, (entries) => [...entries, "recover-child"]),
         },
       });
       yield* Effect.gen(function* () {
@@ -835,9 +791,6 @@ it.effect.each([3, 4])(
           request: { type: "provider-runtime.continue", sourceRunId: runId, processLossCount },
         });
       }).pipe(Effect.provide(layer));
-      assert.deepEqual(
-        yield* Ref.get(events),
-        processLossCount > 3 ? ["recover-child"] : ["dispatch", "recover-child"],
-      );
+      assert.deepEqual(yield* Ref.get(events), processLossCount > 3 ? [] : ["dispatch"]);
     }),
 );

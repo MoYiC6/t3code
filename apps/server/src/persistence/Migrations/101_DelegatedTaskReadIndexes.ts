@@ -1,7 +1,11 @@
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 
-import { DELEGATED_TASK_MESSAGE_CONDITION } from "../../orchestration-v2/delegatedTaskMessage.ts";
+// Monitor notifications and delegated-completion wakes. Migration 122 drops the index again.
+const DELEGATED_TASK_MESSAGE_CONDITION = `role = 'user' AND json_valid(payload_json) AND (
+  json_extract(payload_json, '$.notification.source.kind') = 'monitor'
+  OR json_extract(payload_json, '$.delegatedCompletion') IS NOT NULL
+)`;
 
 export default Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;

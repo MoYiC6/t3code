@@ -5,7 +5,6 @@ import {
   CommandId,
   isOrchestrationV2WorkActive,
   ModelSelection,
-  type OrchestrationV2AppThread,
   OrchestrationV2DomainEvent,
   OrchestrationV2ProviderSession,
   type OrchestrationV2PromptSuggestion,
@@ -13,7 +12,6 @@ import {
   type OrchestrationV2ProviderThread,
   type OrchestrationV2Run,
   OrchestrationV2RuntimeRequest,
-  type OrchestrationV2Subagent,
   ProviderInstanceId,
   ProviderSessionId,
   type RunId,
@@ -119,30 +117,6 @@ const WORKING_RUN_STATUSES: ReadonlySet<string> = new Set([
   "running",
   "waiting",
 ]);
-
-/** Matches planDelegatedCompletionDelivery: true while a delegated task's result still wakes the thread. */
-export const delegatedTaskWillWake = (records: {
-  readonly thread: Pick<OrchestrationV2AppThread, "archivedAt" | "deletedAt">;
-  readonly runs: ReadonlyArray<Pick<OrchestrationV2Run, "id" | "delegatedCompletion">>;
-  readonly subagents: ReadonlyArray<
-    Pick<OrchestrationV2Subagent, "origin" | "status" | "runId" | "completionDelivery">
-  >;
-}): boolean =>
-  records.thread.archivedAt === null &&
-  records.thread.deletedAt === null &&
-  records.subagents.some((task) => {
-    const run = records.runs.find((candidate) => candidate.id === task.runId);
-    const delivery = task.completionDelivery?.state;
-    return (
-      task.origin === "app_owned" &&
-      isOrchestrationV2WorkActive(task.status) &&
-      run !== undefined &&
-      (run.delegatedCompletion?.disposition ?? "open") === "open" &&
-      delivery !== "acknowledged" &&
-      delivery !== "delivered" &&
-      delivery !== "disposed"
-    );
-  });
 
 export const ProviderSessionReleaseReason = Schema.Literals([
   "idle_timeout",
@@ -709,12 +683,6 @@ export const layerWithOptions = (
                 yield* mcpSessions.set({
                   ...credential.config,
                   tools,
-                  hasPendingWake: projectionStore
-                    .getThreadRecords(threadId, ["runs", "subagents"])
-                    .pipe(
-                      Effect.map(delegatedTaskWillWake),
-                      Effect.orElseSucceed(() => false),
-                    ),
                 });
                 reserveMcpCredential(threadId, credential.config.providerSessionId);
                 return { mcpCredentialId: credential.config.providerSessionId, issued: true };
@@ -1715,19 +1683,11 @@ export const layerWithOptions = (
           // Capture runtime identity before yielding; replacements can reuse the session id.
           const probedRuntime = entry.runtime;
           const hasPendingWork =
-            (probedRuntime.hasPendingBackgroundWork === undefined
+            probedRuntime.hasPendingBackgroundWork === undefined
               ? false
               : yield* probedRuntime.hasPendingBackgroundWork.pipe(
                   Effect.catchCause(() => Effect.succeed(false)),
-                )) ||
-            // Closing now would skip the archive of a child whose parent has not taken its result.
-            Option.isSome(
-              yield* Effect.findFirst(entry.idleThreadUnloads.values(), ({ threadId }) =>
-                delegatedChildArchive(threadId).pipe(
-                  Effect.map((child) => child === "awaiting_delivery"),
-                ),
-              ),
-            );
+                );
           if (hasPendingWork) {
             const now = yield* Clock.currentTimeMillis;
             const pinnedSinceMs = entry.pinnedSinceMs ?? now;
@@ -1762,19 +1722,6 @@ export const layerWithOptions = (
               pinnedForMs: now - pinnedSinceMs,
             });
           }
-          // Closing skips the threads' own idle unloads, so archive delivered children first.
-          yield* Effect.forEach(
-            entry.idleThreadUnloads,
-            ([providerThreadId, pending]) =>
-              unloadIdleThread({
-                providerSessionId: input.providerSessionId,
-                threadId: pending.threadId,
-                providerThreadId,
-                generation: pending.generation,
-                archiveOnly: true,
-              }),
-            { discard: true },
-          );
           // Adapter probes yield; guard busyTurns and idleGeneration atomically when removing the entry.
           yield* releaseEntry({
             providerSessionId: input.providerSessionId,
@@ -2219,45 +2166,12 @@ export const layerWithOptions = (
         },
       );
 
-      // Provider clients list a delegated child as an ordinary conversation, so a
-      // finished one is archived once its parent has the result.
-      const delegatedChildArchive = Effect.fn("ProviderSessionManager.delegatedChildArchive")(
-        function* (threadId: ThreadId) {
-          const { thread, runs } = yield* projectionStore.getThreadRecords(threadId, ["runs"], {
-            runStatuses: [],
-            includeLatestRun: true,
-          });
-          // Follow-up tasks name their run; the initial task is the node the child forked from.
-          const taskId =
-            runs.at(-1)?.delegatedTaskId ??
-            (thread.forkedFrom?.type === "node" ? thread.forkedFrom.nodeId : undefined);
-          const parentThreadId = thread.lineage.parentThreadId;
-          if (parentThreadId === null || taskId === undefined) return undefined;
-          const task = (yield* projectionStore.getThreadRecords(parentThreadId, ["subagents"], {
-            subagentIds: [taskId],
-          })).subagents[0];
-          if (
-            task?.origin !== "app_owned" ||
-            task.childThreadId !== threadId ||
-            task.status !== "completed"
-          ) {
-            return undefined;
-          }
-          const delivery = task.completionDelivery?.state;
-          if (delivery === "pending" || delivery === "claimed") return "awaiting_delivery";
-          return delivery === "delivered" || delivery === "acknowledged" ? "ready" : undefined;
-        },
-        (effect) => effect.pipe(Effect.orElseSucceed(() => undefined)),
-      );
-
       const unloadIdleThread = Effect.fn("ProviderSessionManager.unloadIdleThread")(
         function* (input: {
           readonly providerSessionId: ProviderSessionId;
           readonly threadId: ThreadId;
           readonly providerThreadId: ProviderThreadId;
           readonly generation: number;
-          /** Session release unloads only the threads it would archive, and never waits. */
-          readonly archiveOnly?: boolean;
         }): Effect.fn.Return<void> {
           const outcome = yield* threadAttachment.withLock(
             threadAttachmentKey(input),
@@ -2284,13 +2198,6 @@ export const layerWithOptions = (
                       .hasPendingBackgroundWorkForThread(pending.providerThread)
                       .pipe(Effect.catchCause(() => Effect.succeed(false)));
               if (hasPendingWork) return { retryAfterMs: idleTimeoutFor(entry.runtime) };
-              const child = yield* delegatedChildArchive(input.threadId);
-              // Unloading now would miss the archive once the parent takes the result.
-              if (child === "awaiting_delivery") {
-                return { retryAfterMs: idleTimeoutFor(entry.runtime) };
-              }
-              const archive = child === "ready";
-              if (input.archiveOnly === true && !archive) return "skipped" as const;
               // null when skipped, otherwise whether this native thread is the app thread's loaded one.
               const unloadsLoadedThread = yield* Ref.modify(
                 sessions,
@@ -2324,23 +2231,8 @@ export const layerWithOptions = (
                 },
               );
               if (unloadsLoadedThread === null) return "skipped" as const;
-              const unload = (archiveThread: boolean) =>
-                unloadThread({
-                  providerThread: pending.providerThread,
-                  archive: archiveThread,
-                }).pipe(Effect.timeout(UNLOAD_THREAD_TIMEOUT_MS));
-              yield* unload(archive).pipe(
-                // A failed or timed-out archive may have left the thread loaded.
-                Effect.catch((cause) =>
-                  archive
-                    ? Effect.logWarning("orchestration-v2.driver-session.idle-archive-failed", {
-                        providerSessionId: input.providerSessionId,
-                        threadId: input.threadId,
-                        providerThreadId: pending.providerThread.id,
-                        cause,
-                      }).pipe(Effect.andThen(unload(false)))
-                    : Effect.fail(cause),
-                ),
+              yield* unloadThread({ providerThread: pending.providerThread, archive: false }).pipe(
+                Effect.timeout(UNLOAD_THREAD_TIMEOUT_MS),
                 Effect.andThen(() =>
                   Ref.modify(sessions, (current) => {
                     const latest = current.get(key);
@@ -2390,7 +2282,7 @@ export const layerWithOptions = (
             }),
           );
           // Wait outside the lock so the next attach is not blocked.
-          if (typeof outcome === "object" && input.archiveOnly !== true) {
+          if (typeof outcome === "object") {
             yield* Effect.sleep(Duration.millis(outcome.retryAfterMs));
             return yield* unloadIdleThread(input);
           }
@@ -3790,26 +3682,8 @@ export const layerWithOptions = (
                     ) {
                       return;
                     }
-                    // Detaching cancels the idle unload, so archive a delivered child here instead.
-                    const archive = (yield* delegatedChildArchive(ownerThreadId)) === "ready";
-                    const unload = (archiveThread: boolean) =>
-                      unloadThread({ providerThread, archive: archiveThread }).pipe(
-                        Effect.timeout(UNLOAD_THREAD_TIMEOUT_MS),
-                      );
-                    yield* unload(archive).pipe(
-                      Effect.catch((cause) =>
-                        archive
-                          ? Effect.logWarning(
-                              "orchestration-v2.driver-session.detach-archive-failed",
-                              {
-                                providerSessionId: input.providerSessionId,
-                                threadId: ownerThreadId,
-                                providerThreadId: providerThread.id,
-                                cause,
-                              },
-                            ).pipe(Effect.andThen(unload(false)))
-                          : Effect.fail(cause),
-                      ),
+                    yield* unloadThread({ providerThread, archive: false }).pipe(
+                      Effect.timeout(UNLOAD_THREAD_TIMEOUT_MS),
                       Effect.catchCause((cause) =>
                         Effect.logWarning("orchestration-v2.driver-session.detach-unload-failed", {
                           providerSessionId: input.providerSessionId,

@@ -60,7 +60,6 @@ import {
   THREAD_HISTORY_TURN_SNAPSHOT_ROW_LIMIT,
 } from "./threadHistoryPaging.ts";
 import { buildBoundedThreadStreamSnapshot } from "./ThreadStream.ts";
-import { limitRecoveryCommand } from "./UsageLimitRecoveryWorker.ts";
 
 import { layerReaderDatabase, traceSqlRouting } from "../persistence/testkit/SqliteRouting.ts";
 import { TestProviderCapabilitiesV2 } from "./testkit/providerCapabilities.ts";
@@ -1529,14 +1528,6 @@ it.effect("record reads filter notification sources without dropping matching me
       matching.messages.map((message) => [message.id, message.text]),
       [["monitor", "Complete body for monitor"]],
     );
-    const delegatedTaskMessages = yield* store.getThreadRecords(threadId, ["messages"], {
-      messageRoles: ["user"],
-      delegatedTaskMessagesOnly: true,
-    });
-    assert.deepEqual(
-      delegatedTaskMessages.messages.map((message) => message.id),
-      ["monitor", "wake"],
-    );
     const { statements, tracer } = traceSqlStatements();
     const userMessages = yield* store
       .getThreadRecords(threadId, ["messages"], { messageRoles: ["user"] })
@@ -1567,55 +1558,6 @@ it.effect("record reads filter notification sources without dropping matching me
         monitorNotificationsOnly: false,
       })).messages,
       5,
-    );
-  }).pipe(Effect.provide(layerTest)),
-);
-
-it.effect("reads a delegated child's recent, unfinished and task runs without its history", () =>
-  Effect.gen(function* () {
-    const store = yield* ProjectionStore.ProjectionStoreV2;
-    const threadId = yield* addRolledBackRecoveryCandidate("delegated-child-runs");
-    const first = (yield* store.getThreadRecords(threadId, ["runs"])).runs[0]!;
-    const at = (minutes: number) => DateTime.add(first.requestedAt, { minutes: minutes + 60 });
-    const id = (ordinal: number) => RunId.make(`run:delegated-child-runs:${ordinal}`);
-    const unstartedCancel = { status: "cancelled", startedAt: null } as const;
-    for (const [ordinal, patch] of [
-      [3, { status: "running", completedAt: null }],
-      // Unstarted cancelled runs are outside the window's index: one ends after the floor.
-      [4, { ...unstartedCancel, completedAt: at(20) }],
-      [5, { ...unstartedCancel, completedAt: at(1) }],
-      ...[2, 6, 7, 8, 9, 10, 11, 12].map((ordinal) => [ordinal, {}] as const),
-    ] as const) {
-      yield* store.apply({
-        id: EventId.make(`event:delegated-child-runs:${ordinal}`),
-        type: "run.created",
-        threadId,
-        runId: id(ordinal),
-        occurredAt: first.requestedAt,
-        payload: {
-          ...first,
-          id: id(ordinal),
-          ordinal,
-          status: "completed",
-          startedAt: at(ordinal),
-          completedAt: at(ordinal),
-          delegatedTaskId: NodeId.make(`node:delegated-child-runs:task:${ordinal}`),
-          ...patch,
-        },
-      });
-    }
-    const taskIds = [NodeId.make("node:delegated-child-runs:task:2")];
-    const bounded = yield* store.getDelegatedChildControls(threadId, { taskIds, windowSize: 3 });
-    assert.equal(bounded.runsFloor?.id, id(11));
-    assert.deepEqual(
-      bounded.runs.map((run) => run.id),
-      [2, 3, 4, 11, 12].map(id),
-    );
-    const whole = yield* store.getDelegatedChildControls(threadId, { taskIds, windowSize: 100 });
-    assert.isUndefined(whole.runsFloor);
-    assert.deepEqual(
-      whole.runs.map((run) => run.id),
-      (yield* store.getThreadRecords(threadId, ["runs"])).runs.map((run) => run.id),
     );
   }).pipe(Effect.provide(layerTest)),
 );
@@ -2692,32 +2634,6 @@ const commandReadsSkipSettledLeafNodes = Effect.gen(function* () {
     ["delivered"],
   );
   assert.strictEqual(yield* store.getSubagentCount(threadId), subagents.length);
-  assert.deepEqual(
-    [...(yield* store.listAppOwnedChildThreadIds(threadId))],
-    [childThreadIds.delivered, childThreadIds["no-delivery"]],
-  );
-  // The owed-task hold starts from settled tasks, not from every turn item of the thread.
-  const { statements, tracer } = traceSqlStatements();
-  yield* store.getThreadShell(threadId).pipe(Effect.withTracer(tracer));
-  const shellPendingQuery = statements.find((statement) =>
-    statement.includes("FROM orchestration_v2_projection_subagents task"),
-  );
-  assert.isDefined(shellPendingQuery);
-  const plan = (yield* sql.unsafe<{ readonly detail: string }>(
-    `EXPLAIN QUERY PLAN ${shellPendingQuery}`,
-  )).flatMap((row) => (row.detail.startsWith("SEARCH ") ? [row.detail] : []));
-  const holdStart = plan.findIndex((detail) => detail.startsWith("SEARCH task "));
-  assert.isAtLeast(holdStart, 0);
-  const [taskLookup, runLookup, itemLookup] = plan.slice(holdStart, holdStart + 3);
-  assert.include(taskLookup, "orchestration_v2_projection_subagents_settled_idx");
-  assert.include(
-    runLookup,
-    "SEARCH r USING INDEX sqlite_autoindex_orchestration_v2_projection_runs_1",
-  );
-  assert.include(
-    itemLookup,
-    "SEARCH i USING INDEX orchestration_v2_projection_turn_items_node_ordinal_idx",
-  );
 });
 
 const backgroundThreadUpdatesKeepTimestamp = Effect.gen(function* () {
@@ -3490,7 +3406,7 @@ it.effect("SQL list older settled threads below a cursor", () =>
     assert.sameDeepMembers(
       [...(yield* list(before, 0)).counts],
       [
-        { projectId: ProjectId.make("project:a"), count: 4 },
+        { projectId: ProjectId.make("project:a"), count: 5 },
         { projectId: ProjectId.make("project:b"), count: 1 },
       ],
     );
@@ -3498,13 +3414,13 @@ it.effect("SQL list older settled threads below a cursor", () =>
     assert.sameDeepMembers(
       [...(yield* list({ settledAt: DateTime.formatIso(at(4)) }, 0)).counts],
       [
-        { projectId: ProjectId.make("project:a"), count: 1 },
+        { projectId: ProjectId.make("project:a"), count: 2 },
         { projectId: ProjectId.make("project:b"), count: 1 },
       ],
     );
     // The cursor is the last row: the tie on day 4 continues by id.
     const next = yield* list({ settledAt: DateTime.formatIso(at(4)), threadId: id("b") }, 10);
-    assert.deepEqual(next.threadIds, [id("c"), id("d"), id("snoozed")]);
+    assert.deepEqual(next.threadIds, [id("c"), id("d"), id("snoozed"), id("child")]);
     assert.deepEqual(yield* list(before, 25, []), { threadIds: [], counts: [] });
     yield* assertShellIndexCoversShells();
     const scoped = yield* list(before, 0, [ProjectId.make("project:b")]);
@@ -3867,36 +3783,6 @@ it.effect("SQL snapshot windows leave handoff bodies in SQLite without changing 
         ...window,
         projection: { ...window.projection, contextHandoffs: handoffs.slice(0, 2) },
       }),
-    );
-  }).pipe(Effect.provide(layerTest)),
-);
-
-it.effect("lists only active subagent IDs without loading shell data", () =>
-  Effect.gen(function* () {
-    const store = yield* ProjectionStore.ProjectionStoreV2;
-    const sql = yield* SqlClient.SqlClient;
-    const createdAt = "2026-01-05T00:00:00.000Z";
-    for (const [id, relationship, archivedAt, deletedAt] of [
-      ["parent", null, null, null],
-      ["active-subagent", "subagent", null, null],
-      ["archived-subagent", "subagent", createdAt, null],
-      ["deleted-subagent", "subagent", null, createdAt],
-    ] as const) {
-      yield* sql`
-        INSERT INTO orchestration_v2_projection_threads (
-          thread_id, project_id, title, default_provider, runtime_mode, interaction_mode,
-          created_at, updated_at, archived_at, deleted_at, payload_json
-        ) VALUES (
-          ${id}, 'project:test', ${id}, 'codex', 'full-access', 'default',
-          ${createdAt}, ${createdAt}, ${archivedAt}, ${deletedAt},
-          ${JSON.stringify({ lineage: { relationshipToParent: relationship }, archivedAt })}
-        )
-      `;
-    }
-
-    assert.sameMembers(
-      [...(yield* store.listActiveSubagentThreadIds())],
-      [ThreadId.make("active-subagent")],
     );
   }).pipe(Effect.provide(layerTest)),
 );
@@ -9448,192 +9334,6 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
       }
       yield* applyRun("failed", NodeId.make("new-attempt-root"));
       yield* assertSummary(null, null);
-    }),
-  );
-
-  it.effect("does not freshly arm limit recovery for a subagent of a put-away parent", () =>
-    Effect.gen(function* () {
-      const store = yield* ProjectionStore.ProjectionStoreV2;
-      const now = yield* DateTime.now;
-      const resetAt = DateTime.formatIso(DateTime.add(now, { hours: 1 }));
-      type ParentState = "settled" | "archived" | "deleted" | null;
-      const threadPayload = (
-        threadId: ThreadId,
-        parentThreadId: ThreadId | null,
-        state: ParentState,
-      ) =>
-        ({
-          createdBy: "user",
-          creationSource: "web",
-          id: threadId,
-          projectId: ProjectId.make("project:settled-parent-limit"),
-          title: "Settled parent limit recovery",
-          providerInstanceId,
-          modelSelection,
-          runtimeMode: "full-access",
-          interactionMode: "default",
-          branch: null,
-          worktreePath: null,
-          activeProviderThreadId: null,
-          lineage: {
-            parentThreadId,
-            relationshipToParent: parentThreadId === null ? null : "subagent",
-            rootThreadId: parentThreadId ?? threadId,
-          },
-          forkedFrom: null,
-          createdAt: now,
-          updatedAt: now,
-          archivedAt: state === "archived" ? now : null,
-          settledOverride: state === "settled" ? ("settled" as const) : null,
-          settledAt: state === "settled" ? now : null,
-          lastVisitedAt: null,
-          deletedAt: state === "deleted" ? now : null,
-        }) as const;
-      const createThread = (
-        threadId: ThreadId,
-        parentThreadId: ThreadId | null,
-        state: ParentState,
-      ) =>
-        store.apply({
-          id: EventId.make(`event:${threadId}:created`),
-          type: "thread.created",
-          threadId,
-          occurredAt: now,
-          payload: threadPayload(threadId, parentThreadId, state),
-        });
-      const addLimitedChild = Effect.fnUntraced(function* (name: string, parentState: ParentState) {
-        const parentId = ThreadId.make(`thread:settled-parent-limit:${name}:parent`);
-        const childId = ThreadId.make(`thread:settled-parent-limit:${name}:child`);
-        const runId = RunId.make(`run:settled-parent-limit:${name}`);
-        const rootNodeId = NodeId.make(`node:settled-parent-limit:${name}`);
-        yield* createThread(parentId, null, parentState);
-        yield* createThread(childId, parentId, null);
-        const run = {
-          id: runId,
-          threadId: childId,
-          ordinal: 1,
-          providerInstanceId,
-          modelSelection,
-          providerThreadId: null,
-          userMessageId: MessageId.make(`message:settled-parent-limit:${name}`),
-          rootNodeId,
-          activeAttemptId: null,
-          status: "failed" as const,
-          requestedAt: now,
-          startedAt: now,
-          completedAt: now,
-          checkpointId: null,
-          contextHandoffId: null,
-        };
-        yield* store.apply({
-          id: EventId.make(`event:settled-parent-limit:${name}:run`),
-          type: "run.created",
-          threadId: childId,
-          runId,
-          nodeId: rootNodeId,
-          driver,
-          providerInstanceId,
-          occurredAt: now,
-          payload: run,
-        });
-        yield* store.apply({
-          id: EventId.make(`event:settled-parent-limit:${name}:error`),
-          type: "turn-item.updated",
-          threadId: childId,
-          occurredAt: now,
-          payload: {
-            id: TurnItemId.make(`item:settled-parent-limit:${name}:error`),
-            threadId: childId,
-            runId,
-            nodeId: rootNodeId,
-            providerThreadId: null,
-            providerTurnId: null,
-            nativeItemRef: null,
-            parentItemId: null,
-            ordinal: 1,
-            status: "failed",
-            title: "Usage limit reached",
-            startedAt: now,
-            completedAt: now,
-            updatedAt: now,
-            type: "error",
-            failure: {
-              class: "usage_limit",
-              message: "Plan limit reached.",
-              resetAt,
-              code: "usageLimitExceeded",
-              retryable: null,
-            },
-          },
-        });
-        return childId;
-      });
-      const settledParentChild = yield* addLimitedChild("settled", "settled");
-      const archivedParentChild = yield* addLimitedChild("archived", "archived");
-      const deletedParentChild = yield* addLimitedChild("deleted", "deleted");
-      const activeParentChild = yield* addLimitedChild("active", null);
-      const children = [
-        settledParentChild,
-        archivedParentChild,
-        deletedParentChild,
-        activeParentChild,
-      ];
-      for (const options of [
-        { now, autoResume: true, snooze: false },
-        { now, autoResume: false, snooze: true },
-      ]) {
-        const armed = (yield* store.getLimitRecoveryCandidates(options))
-          .filter((row) => children.includes(row.id))
-          .filter(
-            (row) =>
-              limitRecoveryCommand(
-                row,
-                options.autoResume,
-                DateTime.toEpochMillis(now),
-                options.snooze,
-              )?.type === "thread.metadata.update",
-          )
-          .map((row) => row.id);
-        assert.deepEqual(
-          armed,
-          [activeParentChild],
-          `only the child of the open parent is armed (${JSON.stringify(options)})`,
-        );
-      }
-      // A recovery armed before the parent settled still resumes at its reset.
-      yield* store.apply({
-        id: EventId.make("event:settled-parent-limit:settled:armed"),
-        type: "thread.metadata-updated",
-        threadId: settledParentChild,
-        occurredAt: now,
-        payload: {
-          ...threadPayload(
-            settledParentChild,
-            ThreadId.make("thread:settled-parent-limit:settled:parent"),
-            null,
-          ),
-          limitRecovery: {
-            runId: RunId.make("run:settled-parent-limit:settled"),
-            resetAt,
-            autoResume: true,
-          },
-        },
-      });
-      const afterReset = DateTime.add(now, { hours: 2 });
-      const resumed = (yield* store.getLimitRecoveryCandidates({
-        now: afterReset,
-        autoResume: true,
-        snooze: false,
-      })).find((row) => row.id === settledParentChild);
-      assert.isDefined(resumed);
-      assert.isTrue(
-        limitRecoveryCommand(
-          resumed,
-          true,
-          DateTime.toEpochMillis(afterReset),
-          false,
-        )?.commandId.startsWith("limit-resume:"),
-      );
     }),
   );
 

@@ -335,37 +335,5 @@ it.effect("marks only requested forks as side chats and inherits parent permissi
       Effect.flip,
     );
     assert.equal(nested.cause, "A side chat cannot start another side chat.");
-
-    const subagentSource = makeSourceProjection(sourceRun);
-    const fromSubagent = yield* planFork(
-      sourceRun,
-      {
-        ...subagentSource,
-        thread: {
-          ...subagentSource.thread,
-          lineage: { ...subagentSource.thread.lineage, relationshipToParent: "subagent" },
-        },
-      },
-      { sideChat: true },
-    ).pipe(Effect.flip);
-    assert.equal(fromSubagent.cause, "A subagent cannot start a side chat.");
-
-    const delegatedSource = makeSourceProjection(sourceRun);
-    const fromDelegated = yield* planFork(
-      sourceRun,
-      {
-        ...delegatedSource,
-        thread: {
-          ...delegatedSource.thread,
-          delegatedFrom: {
-            environmentId: EnvironmentId.make("linked-environment"),
-            threadId: ThreadId.make("linked-parent"),
-            title: "Linked parent",
-          },
-        },
-      },
-      { sideChat: true },
-    ).pipe(Effect.flip);
-    assert.equal(fromDelegated.cause, "A subagent cannot start a side chat.");
   }),
 );

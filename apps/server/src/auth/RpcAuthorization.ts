@@ -282,8 +282,6 @@ const sendsProviderSignOutPrompt = (method: string, payload: unknown): boolean =
         command.attachments !== undefined &&
         isProviderSignOutPrompt({ text: command.text, attachments: command.attachments })
       );
-    case "delegated_task.request":
-      return isProviderSignOutPrompt({ text: command.task, attachments: [] });
     default:
       return false;
   }

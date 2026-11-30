@@ -62,8 +62,6 @@ const snapshotEntity = (event: Snapshot) => {
 /** Who a provider stream writes for; ranks its snapshots against other streams'. */
 export interface StreamPriority {
   readonly threadId: string;
-  /** A subagent or delegated task, which yields to main threads. */
-  readonly delegated: boolean;
 }
 
 export class CommitBatchError extends Schema.TaggedError<CommitBatchError>()("CommitBatchError", {
@@ -258,19 +256,12 @@ export const make = Effect.fn("ProviderCommitBatch.make")(function* (
     return Deferred.await(reply);
   });
   const rank = (stream: StreamState, now: number) => {
-    const tier =
-      stream.priority === undefined
-        ? 1
-        : isViewed(stream.priority.threadId)
-          ? 0
-          : stream.priority.delegated
-            ? 2
-            : 1;
+    const tier = stream.priority === undefined ? 1 : isViewed(stream.priority.threadId) ? 0 : 1;
     const starved = now - stream.jobs[0]!.queuedAt >= STARVATION_MILLIS;
     return [starved ? Math.min(tier, 1) : tier, stream.finishing ? 0 : 1, stream.servedAt];
   };
-  // Viewed streams first, then main threads, then subagents; within a tier, streams finishing a
-  // control first, then the stream served longest ago.
+  // Viewed streams first, then the rest; within a tier, streams finishing a control first, then
+  // the stream served longest ago.
   const nextBatch = (now: number): Batch | undefined => {
     const ready = Array.from(streams, (stream) =>
       stream.jobs.length === 0 ? [] : [{ stream, rank: rank(stream, now) }],

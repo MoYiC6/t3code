@@ -400,7 +400,7 @@ const forkSideChat = (
     .pipe(Effect.as(targetThreadId));
 };
 
-it.effect("leaves delegated tasks and workflow agent steps out of the top-level list", () => {
+it.effect("leaves workflow agent steps out of the top-level list", () => {
   const harness = makeHarness();
   return Effect.gen(function* () {
     const launches = yield* ThreadLaunch.ThreadLaunchService;
@@ -408,17 +408,6 @@ it.effect("leaves delegated tasks and workflow agent steps out of the top-level 
     yield* launches.launch(
       launchInput({ command: "command:top-level", thread: "thread:top-level" }),
     );
-    const delegated = yield* launches.launch({
-      ...launchInput({ command: "command:delegated", thread: "thread:delegated" }),
-      createdBy: "agent",
-      creationSource: "mcp",
-      linkOrigin: { sessionId: "mcp-session:linked", label: "Linked laptop" },
-      delegatedFrom: {
-        environmentId: EnvironmentId.make("environment:linked"),
-        threadId: ThreadId.make("thread:remote-parent"),
-        title: "Remote parent",
-      },
-    });
     const workflowStep = yield* launches.launch({
       ...launchInput({ command: "command:workflow-step", thread: "thread:workflow-step" }),
       createdBy: "system",
@@ -438,7 +427,7 @@ it.effect("leaves delegated tasks and workflow agent steps out of the top-level 
     const all = yield* threads.listProjectThreads({ projectId, includeSubagents: true });
     assert.includeMembers(
       all.map((thread) => thread.id),
-      [delegated.threadId, workflowStep.threadId],
+      [workflowStep.threadId],
     );
   }).pipe(Effect.provide(harness.layer));
 });

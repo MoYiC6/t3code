@@ -25,7 +25,6 @@ import {
   type ProviderInstanceId,
   type MessageId,
   type OrchestrationV2ProviderTurnTokenUsage,
-  isDelegatedAppThread,
 } from "@t3tools/contracts";
 import { PiSettings } from "../settings.ts";
 import * as Cause from "effect/Cause";
@@ -2070,11 +2069,10 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
       });
 
       const promptSuggestionsEnabled = input.promptSuggestions ?? Effect.succeed(false);
-      // Best effort, after the run's terminal. Delegated threads have no one typing, so they never sample.
+      // Best effort, after the run's terminal.
       const samplePromptSuggestion = Effect.fn("PiAdapterV2.samplePromptSuggestion")(
         function* (turn: ActivePiTurn) {
-          if (isDelegatedAppThread(turn.turnInput.appThread) || !(yield* promptSuggestionsEnabled))
-            return;
+          if (!(yield* promptSuggestionsEnabled)) return;
           const response = yield* request({ type: "sample_prompt_suggestion" }, 70_000);
           const text = recordString(response, "text");
           if (text === undefined || closed) return;

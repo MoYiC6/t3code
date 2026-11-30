@@ -194,16 +194,8 @@ function withExecutedModelNote(
 /** Run signal of the notice that carries a provider's stop reason on a completed run. */
 export const PROVIDER_STOP_REASON_SIGNAL = "provider-stop-reason";
 
-/** Turn item types `subagentResultForRun` reads; load at least these for its projection. */
-export const SUBAGENT_RESULT_TURN_ITEM_TYPES = [
-  "assistant_message",
-  "error",
-  "system_notice",
-  "run_interrupt_result",
-] as const satisfies ReadonlyArray<OrchestrationV2TurnItem["type"]>;
-
 /** The item carrying a provider's stop reason for a run, which its delegated result ends with. */
-export function subagentStopNotice(
+function subagentStopNotice(
   projection: Pick<OrchestrationV2ThreadProjection, "turnItems">,
   run: OrchestrationV2Run,
 ) {
@@ -240,7 +232,7 @@ type MonitorNotice = Pick<OrchestrationV2ConversationMessage, "runId" | "notific
  * without a hold, and completed ones, which only acknowledged the update. One executing, or one
  * that ended without completing, may have stopped or lost the work the task waits on.
  */
-export function monitorUpdateRunIds(
+function monitorUpdateRunIds(
   messages: ReadonlyArray<MonitorNotice>,
   runs: ReadonlyArray<Pick<OrchestrationV2Run, "id" | "status">>,
 ) {
@@ -266,7 +258,7 @@ export function monitorUpdateRunIds(
  * The same task's completed runs before `run`, latest first: where its report is when `run`
  * completed without saying anything. Ends at another task's run or at any other outcome.
  */
-export function delegatedTaskReportRuns(
+function delegatedTaskReportRuns(
   projection: {
     readonly runs: ReadonlyArray<OrchestrationV2Run>;
     readonly messages: ReadonlyArray<MonitorNotice>;
@@ -393,7 +385,7 @@ function resultOfRun(
   };
 }
 
-export function subagentHoldsCompletion(
+function subagentHoldsCompletion(
   task: Pick<OrchestrationV2ThreadProjection["subagents"][number], "status" | "completionDelivery">,
 ): boolean {
   return (

@@ -1,7 +1,6 @@
 import { assert, it } from "@effect/vitest";
 import {
   CommandId,
-  ContextTransferId,
   EventId,
   MessageId,
   NodeId,
@@ -27,7 +26,6 @@ import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Statement from "effect/sql/Statement";
 
-import delegatedRecoveryIndexes from "../persistence/Migrations/079_DelegatedRecoveryIndexes.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as EffectOutbox from "./EffectOutbox.ts";
@@ -469,14 +467,6 @@ it.effect("selects unfinished recovery work without reading settled thread histo
         resolvedAt: null,
       },
     });
-    const delivery = yield* createThread("delivery", { archivedAt: now });
-    yield* createRun(delivery, "completed", {
-      delegatedCompletion: {
-        disposition: "open",
-        nextGeneration: 2,
-        delivery: { generation: 1, messageId: MessageId.make("message:delivery"), taskIds: [] },
-      },
-    });
 
     yield* sql`
       UPDATE orchestration_v2_projection_runs SET payload_json = '{broken'
@@ -493,8 +483,6 @@ it.effect("selects unfinished recovery work without reading settled thread histo
         [queued, archived, blocked, background, outboxOnly, requestOnly],
         "nodes_live_idx",
       ],
-      ["delegated-completions", [delivery], "runs_delegated_delivery_idx"],
-      ["subagent-results", [], "threads_subagent_result_idx"],
     ] as const) {
       const statements: Array<ReturnType<Statement.Statement<unknown>["compile"]>> = [];
       const observe: Statement.Transformer = (statement) => {
@@ -525,237 +513,6 @@ it.effect("selects unfinished recovery work without reading settled thread histo
       queued,
       ThreadId.make("thread:recovery:settled-599"),
     ]);
-  }).pipe(Effect.provide(layerTest)),
-);
-
-it.effect("maintains delegated candidate indexes across legacy rows and payload transitions", () =>
-  Effect.gen(function* () {
-    const projections = yield* ProjectionStore.ProjectionStoreV2;
-    const sql = yield* SqlClient.SqlClient;
-    const parent = yield* createThread("index-parent");
-    const child = yield* createThread("index-child");
-    const run = yield* createRun(child, "completed");
-    const rows = yield* sql<{ payload_json: string }>`
-      SELECT payload_json FROM orchestration_v2_projection_threads WHERE thread_id = ${child}
-    `;
-    const original = JSON.parse(rows[0]!.payload_json);
-    for (const payload of [
-      "{broken",
-      JSON.stringify({
-        ...original,
-        lineage: { parentThreadId: parent, relationshipToParent: "subagent" },
-        forkedFrom: { type: "provider_thread" },
-      }),
-      JSON.stringify({
-        ...original,
-        lineage: { parentThreadId: parent, relationshipToParent: "subagent" },
-        forkedFrom: { type: "node", nodeId: "node:index" },
-      }),
-      JSON.stringify({
-        ...original,
-        lineage: { parentThreadId: child, relationshipToParent: "subagent" },
-        forkedFrom: { type: "node", nodeId: "node:index" },
-      }),
-      JSON.stringify(original),
-    ]) {
-      yield* sql`UPDATE orchestration_v2_projection_threads SET payload_json = ${payload}
-        WHERE thread_id = ${child}`;
-      const expected = payload.includes('"type":"node"') ? [child] : [];
-      assert.deepEqual(yield* projections.getRecoveryThreadIds("subagent-results"), expected);
-    }
-    for (const entry of [
-      ["{broken", false],
-      ["{}", false],
-      ['{"delegatedCompletion":{"delivery":null}}', false],
-      ['{"delegatedCompletion":{"delivery":[]}}', false],
-      ['{"delegatedCompletion":{"delivery":{}}}', true],
-      ["{}", false],
-    ] as const) {
-      const [payload, included] = entry;
-      yield* sql`UPDATE orchestration_v2_projection_runs SET payload_json = ${payload}
-        WHERE run_id = ${run}`;
-      assert.deepEqual(
-        yield* projections.getRecoveryThreadIds("delegated-completions"),
-        included ? [child] : [],
-      );
-    }
-    yield* sql`UPDATE orchestration_v2_projection_threads SET payload_json = '{broken'
-      WHERE thread_id = ${parent}`;
-    yield* sql`UPDATE orchestration_v2_projection_runs SET payload_json = '{broken'
-      WHERE run_id = ${run}`;
-    const existing = yield* createThread("index-existing", {
-      lineage: { parentThreadId: child, relationshipToParent: "subagent", rootThreadId: parent },
-      forkedFrom: { type: "node", nodeId: NodeId.make("node:index-existing") },
-    });
-    yield* createRun(existing, "completed", {
-      delegatedCompletion: {
-        disposition: "open",
-        nextGeneration: 2,
-        delivery: {
-          generation: 1,
-          messageId: MessageId.make("message:index-existing"),
-          taskIds: [],
-        },
-      },
-    });
-    yield* sql`DROP INDEX orchestration_v2_projection_threads_subagent_result_idx`;
-    yield* sql`DROP INDEX orchestration_v2_projection_runs_delegated_delivery_idx`;
-    yield* delegatedRecoveryIndexes;
-    assert.deepEqual(yield* projections.getRecoveryThreadIds("subagent-results"), [existing]);
-    assert.deepEqual(yield* projections.getRecoveryThreadIds("delegated-completions"), [existing]);
-  }).pipe(Effect.provide(layerTest)),
-);
-
-it.effect("recovers terminal subagent results until their cross-thread transfer exists", () =>
-  Effect.gen(function* () {
-    const projections = yield* ProjectionStore.ProjectionStoreV2;
-    const sql = yield* SqlClient.SqlClient;
-    const now = yield* DateTime.now;
-    const parent = yield* createThread("subagent-parent");
-    const children: Array<ThreadId> = [];
-    for (const name of ["terminal", "archived", "deleted", "running", "held", "queued"]) {
-      const child = yield* createThread(`subagent-${name}`, {
-        lineage: { parentThreadId: parent, relationshipToParent: "subagent", rootThreadId: parent },
-        forkedFrom: { type: "node", nodeId: NodeId.make(`node:${name}`) },
-        archivedAt: name === "archived" ? now : null,
-        deletedAt: name === "deleted" ? now : null,
-      });
-      yield* createRun(child, name === "running" ? "running" : "completed");
-      if (name === "held" || name === "queued") {
-        yield* createRun(child, "queued", {
-          ordinal: 2,
-          startedAt: null,
-          ...(name === "held" ? { queueHeld: true } : {}),
-        });
-      }
-      children.push(child);
-    }
-    const terminalChildren = new Set([children[0]!, children[1]!, children[4]!]);
-    assert.deepEqual(
-      new Set(yield* projections.getRecoveryThreadIds("subagent-results")),
-      terminalChildren,
-    );
-
-    const completed = children[0]!;
-    const transferId = ContextTransferId.make("transfer:recovery:subagent-result");
-    yield* projections.apply({
-      id: EventId.make("event:recovery:subagent-result"),
-      type: "context-transfer.created",
-      threadId: parent,
-      occurredAt: now,
-      payload: {
-        id: transferId,
-        type: "subagent_result",
-        sourceThreadId: completed,
-        targetThreadId: parent,
-        sourcePoint: { threadId: completed },
-        basePoint: null,
-        sourceProviderInstanceId: providerInstanceId,
-        targetProviderInstanceId: providerInstanceId,
-        targetRunId: null,
-        status: "pending",
-        resolution: null,
-        createdBy: "system",
-        error: null,
-        createdAt: now,
-        updatedAt: now,
-        consumedAt: null,
-      },
-    });
-    const archivedChild = children[1];
-    assert.isDefined(archivedChild);
-    assert.deepEqual(
-      new Set(yield* projections.getRecoveryThreadIds("subagent-results")),
-      new Set([archivedChild, children[4]!]),
-    );
-    assert.deepEqual(yield* projections.getUnreadableThreadIds(), []);
-    yield* sql`
-      UPDATE orchestration_v2_projection_context_transfers SET payload_json = '{}'
-      WHERE context_transfer_id = ${transferId}
-    `;
-    assert.deepEqual(
-      new Set(yield* projections.getUnreadableThreadIds()),
-      new Set([parent, completed]),
-    );
-  }).pipe(Effect.provide(layerTest)),
-);
-
-it.effect("recovers only recorded follow-up results with SQLite projections", () =>
-  Effect.gen(function* () {
-    const projections = yield* ProjectionStore.ProjectionStoreV2;
-    const now = yield* DateTime.now;
-    const parent = yield* createThread("followup-parent");
-    const child = yield* createThread("followup-child", {
-      lineage: { parentThreadId: parent, relationshipToParent: "subagent", rootThreadId: parent },
-      forkedFrom: { type: "node", nodeId: NodeId.make("node:original") },
-    });
-    const originalRunId = yield* createRun(child, "completed");
-    yield* projections.apply({
-      id: EventId.make("event:original-result"),
-      type: "context-transfer.created",
-      threadId: parent,
-      occurredAt: now,
-      payload: {
-        id: ContextTransferId.make("transfer:original-result"),
-        type: "subagent_result",
-        sourceThreadId: child,
-        targetThreadId: parent,
-        sourcePoint: { threadId: child, runId: originalRunId },
-        basePoint: null,
-        sourceProviderInstanceId: providerInstanceId,
-        targetProviderInstanceId: providerInstanceId,
-        targetRunId: null,
-        status: "pending",
-        resolution: null,
-        createdBy: "system",
-        error: null,
-        createdAt: now,
-        updatedAt: now,
-        consumedAt: null,
-      },
-    });
-    yield* createRun(child, "completed", { ordinal: 2 });
-    assert.deepEqual(yield* projections.getRecoveryThreadIds("subagent-results"), []);
-    const taskId = NodeId.make("node:followup");
-    yield* createRun(child, "completed", { ordinal: 3, delegatedTaskId: taskId });
-    yield* createRun(child, "running", { ordinal: 4 });
-    const task = {
-      id: taskId,
-      threadId: parent,
-      runId: null,
-      parentNodeId: NodeId.make("node:parent"),
-      origin: "app_owned" as const,
-      createdBy: "agent" as const,
-      driver,
-      providerInstanceId,
-      providerThreadId: null,
-      childThreadId: child,
-      nativeTaskRef: null,
-      prompt: "Check the follow-up.",
-      title: null,
-      model: null,
-      status: "running" as const,
-      result: null,
-      startedAt: now,
-      completedAt: null,
-      updatedAt: now,
-    };
-    yield* projections.apply({
-      id: EventId.make("event:followup-task"),
-      type: "subagent.updated",
-      threadId: parent,
-      occurredAt: now,
-      payload: task,
-    });
-    assert.deepEqual(yield* projections.getRecoveryThreadIds("subagent-results"), [child]);
-    yield* projections.apply({
-      id: EventId.make("event:followup-settled"),
-      type: "subagent.updated",
-      threadId: parent,
-      occurredAt: now,
-      payload: { ...task, status: "completed", result: "Follow-up result.", completedAt: now },
-    });
-    assert.deepEqual(yield* projections.getRecoveryThreadIds("subagent-results"), []);
   }).pipe(Effect.provide(layerTest)),
 );
 

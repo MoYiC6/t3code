@@ -426,24 +426,24 @@ const runOrderedV2StartupPhases = Effect.fn("serverRuntimeStartup.runOrderedV2St
     Bootstrap,
     ImportError,
     RecoveryError,
-    DelegationError,
+    SteerRecoveryError,
     WorkerError,
     BootstrapError,
     ImportContext,
     RecoveryContext,
-    DelegationContext,
+    SteerRecoveryContext,
     WorkerContext,
     BootstrapContext,
   >(input: {
     readonly importLegacyShells: Effect.Effect<Import, ImportError, ImportContext>;
     readonly recover: Effect.Effect<Recovery, RecoveryError, RecoveryContext>;
-    readonly recoverDelegatedTasks: Effect.Effect<void, DelegationError, DelegationContext>;
+    readonly recoverUnreadSteers: Effect.Effect<void, SteerRecoveryError, SteerRecoveryContext>;
     readonly startEffectWorker: Effect.Effect<void, WorkerError, WorkerContext>;
     readonly autoBootstrap: Effect.Effect<Bootstrap, BootstrapError, BootstrapContext>;
   }) {
     yield* input.importLegacyShells;
     const recovery = yield* input.recover;
-    yield* input.recoverDelegatedTasks;
+    yield* input.recoverUnreadSteers;
     yield* input.startEffectWorker;
     const bootstrap = yield* input.autoBootstrap;
     return { recovery, bootstrap } as const;
@@ -553,9 +553,9 @@ const make = Effect.fn("serverRuntimeStartup.make")(function* (options?: Startup
         ),
       ),
       recover: runStartupPhase("orchestration-v2.recovery", providerRuntimeRecovery.recover),
-      recoverDelegatedTasks: runStartupPhase(
-        "orchestration-v2.delegated-tasks.recover",
-        orchestrator.recoverDelegatedTasks,
+      recoverUnreadSteers: runStartupPhase(
+        "orchestration-v2.unread-steers.recover",
+        orchestrator.recoverUnreadSteers,
       ),
       startEffectWorker: runStartupPhase(
         "orchestration-v2.effect-worker.start",

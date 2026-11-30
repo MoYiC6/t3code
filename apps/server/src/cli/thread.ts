@@ -967,9 +967,7 @@ const threadListCommand = Command.make("list", {
             { projectId: project.id, includeSubagents: true, limit: 100, cursor },
             OrchestratorMcpThreadListResult,
           );
-          threads.push(
-            ...page.threads.filter((thread) => thread.relationshipToParent !== "subagent"),
-          );
+          threads.push(...page.threads);
           cursor = page.nextCursor;
         }
         if (flags.json) {

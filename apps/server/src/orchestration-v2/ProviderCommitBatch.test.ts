@@ -613,7 +613,7 @@ it.effect("makes streams wait to read more once the shared backlog is full", () 
 );
 
 it.effect.each([false, true])(
-  "orders a backlog by focus, thread kind and a finishing control with starved=%s",
+  "orders a backlog by focus and a finishing control with starved=%s",
   (starved) =>
     Effect.gen(function* () {
       const writer = yield* blockFirstCommit;
@@ -623,14 +623,13 @@ it.effect.each([false, true])(
         .pipe(Effect.forkScoped({ startImmediately: true }));
       yield* Deferred.await(writer.started);
       const streams = [
-        { name: "subagent", delegated: true, finishing: false },
-        { name: "main", delegated: false, finishing: false },
-        { name: "finishing", delegated: false, finishing: true },
-        { name: "focused", delegated: false, finishing: false },
+        { name: "main", finishing: false },
+        { name: "finishing", finishing: true },
+        { name: "focused", finishing: false },
       ];
       const pulled = yield* Deferred.make<void>();
       let arrivals = 0;
-      const consumers = yield* Effect.forEach(streams, ({ name, delegated, finishing }) =>
+      const consumers = yield* Effect.forEach(streams, ({ name, finishing }) =>
         recorder
           .consume(
             // Open streams, so only the control marks a stream as finishing; EOF would too.
@@ -647,7 +646,7 @@ it.effect.each([false, true])(
             recorder.process,
             Effect.succeed(false),
             Effect.succeed(true),
-            { threadId: name, delegated },
+            { threadId: name },
           )
           .pipe(Effect.forkScoped({ startImmediately: true })),
       );
@@ -657,10 +656,7 @@ it.effect.each([false, true])(
       yield* Fiber.join(leading);
       const outputs = yield* Queue.takeN(recorder.output, 3);
       yield* Effect.forEach(consumers, Fiber.interrupt, { discard: true });
-      // Waiting 30 seconds ranks a subagent like a main thread.
-      const order = starved
-        ? ["focused", "finishing", "subagent", "main"]
-        : ["focused", "finishing", "main", "subagent"];
+      const order = ["focused", "finishing", "main"];
       assert.deepEqual(Array.from(outputs), [
         [event(-1)],
         order.map((name) => snapshot(name, name, name)),

@@ -1,19 +1,12 @@
 import {
   isDeliveredProviderTurn,
-  type NodeId,
-  type OrchestrationV2ConversationMessage,
   type OrchestrationV2PendingBackgroundTask,
-  type OrchestrationV2ProviderThread,
   type OrchestrationV2ProviderTurn,
   type OrchestrationV2RestartCancelledBackgroundWork,
   type OrchestrationV2Run,
   type OrchestrationV2RunAttempt,
-  type OrchestrationV2Subagent,
   type OrchestrationV2TurnItem,
 } from "@t3tools/contracts";
-import { subagentHoldsCompletion } from "@t3tools/provider-core/server/subagentProjection";
-import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
-import * as DateTime from "effect/DateTime";
 import { latestRootProviderFailure, runRanAfter } from "@t3tools/shared/orchestrationV2ThreadError";
 
 type Work = OrchestrationV2RestartCancelledBackgroundWork;
@@ -151,81 +144,6 @@ export function restartCancelledBackgroundWorkNote(
   ].join("\n");
 }
 
-/** The run's delegated tasks may include ones a Stop interrupted. */
-export function cohortWasStopped(run: Pick<OrchestrationV2Run, "delegatedCompletion">): boolean {
-  return (
-    run.delegatedCompletion?.disposition === "stopped" ||
-    run.delegatedCompletion?.reopenedAfterStop === true
-  );
-}
-
-/**
- * Delegated tasks a Stop on this provider thread interrupted, until a turn requested after they
- * ended completes. A run's turn start reads tasks after its request, but can record startedAt
- * later. A fresh context starts a new provider thread, so it never inherits the note.
- */
-export function pendingStoppedDelegatedTasks(input: {
-  readonly providerThreadId: OrchestrationV2Run["providerThreadId"];
-  readonly runs: ReadonlyArray<OrchestrationV2Run>;
-  readonly providerTurns: ReadonlyArray<Pick<ProviderTurnState, "runAttemptId" | "status">>;
-  readonly attempts: ReadonlyArray<Attempt>;
-  readonly subagents: ReadonlyArray<OrchestrationV2Subagent>;
-  readonly compactionMessageIds: ReadonlySet<string>;
-}): ReadonlyArray<OrchestrationV2Subagent> {
-  const stoppedRunIds = new Set(
-    input.runs
-      .filter((run) => run.providerThreadId === input.providerThreadId && cohortWasStopped(run))
-      .map((run) => run.id),
-  );
-  if (stoppedRunIds.size === 0) return [];
-  const completedAttemptIds = new Set(
-    input.providerTurns
-      .filter((turn) => turn.status === "completed")
-      .map((turn) => turn.runAttemptId),
-  );
-  const toldRunRequests = input.runs
-    .filter(
-      (run) =>
-        run.providerThreadId === input.providerThreadId &&
-        !input.compactionMessageIds.has(run.userMessageId) &&
-        input.attempts.some(
-          (attempt) => attempt.runId === run.id && completedAttemptIds.has(attempt.id),
-        ),
-    )
-    .map((run) => DateTime.toEpochMillis(run.requestedAt));
-  return input.subagents.filter(
-    (task) =>
-      task.origin === "app_owned" &&
-      task.runId !== null &&
-      stoppedRunIds.has(task.runId) &&
-      task.status === "interrupted" &&
-      task.cancelledRunId === undefined &&
-      task.completionDelivery?.state === "disposed" &&
-      task.completedAt !== null &&
-      !toldRunRequests.some(
-        (requestedAt) => requestedAt > DateTime.toEpochMillis(task.completedAt!),
-      ),
-  );
-}
-
-export function stoppedDelegatedTasksNote(tasks: ReadonlyArray<OrchestrationV2Subagent>): string {
-  const omitted = tasks.length - MAX_NOTE_ENTRIES;
-  return [
-    "Note: Stop on this thread also stopped these delegated tasks before they finished. They will not report back on their own, so check them with task_status and start again what you still need:",
-    ...tasks
-      .slice(0, MAX_NOTE_ENTRIES)
-      .map(
-        (task) =>
-          `- ${labelWithId(
-            compactLabel(task.title) === undefined ? task.prompt : task.title,
-            "delegated task",
-            ` (task ${task.id})`,
-          )}`,
-      ),
-    ...(omitted > 0 ? [`- and ${omitted} more`] : []),
-  ].join("\n");
-}
-
 type ProviderTurnState = Pick<
   OrchestrationV2ProviderTurn,
   "runAttemptId" | "providerThreadId" | "status" | "promptDropped"
@@ -302,83 +220,6 @@ export function cancelledBeforeStart(
   run: Pick<OrchestrationV2Run, "status" | "startedAt" | "restartContinuationOfRunId">,
 ): boolean {
   return run.status === "cancelled" && neverStarted(run);
-}
-
-/** A follow-up task's runs: those tagged with it, and the untagged wakes for subagents they started. */
-export function delegatedTaskRuns(
-  projection: {
-    readonly runs: ReadonlyArray<OrchestrationV2Run>;
-    readonly messages: ReadonlyArray<
-      Pick<OrchestrationV2ConversationMessage, "runId" | "delegatedCompletion">
-    >;
-  },
-  taskId: NodeId,
-): ReadonlyArray<OrchestrationV2Run> {
-  const owned = new Set(
-    projection.runs.filter((run) => run.delegatedTaskId === taskId).map((run) => run.id),
-  );
-  const untagged = new Set(
-    projection.runs.filter((run) => run.delegatedTaskId === undefined).map((run) => run.id),
-  );
-  for (let grew = owned.size > 0; grew;) {
-    grew = false;
-    for (const { runId, delegatedCompletion } of projection.messages) {
-      if (
-        runId === null ||
-        !untagged.has(runId) ||
-        owned.has(runId) ||
-        delegatedCompletion === undefined ||
-        !owned.has(delegatedCompletion.parentRunId)
-      )
-        continue;
-      owned.add(runId);
-      grew = true;
-    }
-  }
-  return projection.runs.filter((run) => owned.has(run.id));
-}
-
-/**
- * A follow-up task's runs still owe a subagent they started its result, or still await
- * background work they started, as the original task waits on both.
- */
-export function delegatedTaskAwaitsWork(
-  runs: ReadonlyArray<OrchestrationV2Run>,
-  child: {
-    readonly subagents: ReadonlyArray<
-      Pick<OrchestrationV2Subagent, "runId" | "status" | "completionDelivery">
-    >;
-    readonly providerThreads: ReadonlyArray<
-      Pick<OrchestrationV2ProviderThread, "pendingBackgroundTasks">
-    >;
-  },
-): boolean {
-  const runIds = new Set<string | null>(runs.map((run) => run.id));
-  return (
-    child.subagents.some((task) => runIds.has(task.runId) && subagentHoldsCompletion(task)) ||
-    child.providerThreads.some((thread) =>
-      backgroundWorkHoldsCompletion(
-        (thread.pendingBackgroundTasks ?? []).filter(
-          (task) => task.runId !== undefined && runIds.has(task.runId),
-        ),
-      ),
-    )
-  );
-}
-
-/** A follow-up task's latest run, passing over queued work it no longer waits on, as the original task does. */
-export function delegatedTaskResultRun(
-  runs: ReadonlyArray<OrchestrationV2Run>,
-): OrchestrationV2Run | undefined {
-  const taskRuns = runs.toSorted((a, b) => b.ordinal - a.ordinal);
-  const awaited = taskRuns.filter(
-    (run) => !cancelledBeforeStart(run) && !(run.status === "queued" && run.queueHeld === true),
-  );
-  // Executing work reports the task's state; a reordered queue can finish a newer run before an older one.
-  const executing = awaited.find((run) =>
-    ["preparing", "starting", "running", "waiting"].includes(run.status),
-  );
-  return executing ?? awaited.find((run) => run.status === "queued") ?? awaited[0] ?? taskRuns[0];
 }
 
 /** The provider never accepted this continuation's prompt, so starting it again repeats nothing. */
