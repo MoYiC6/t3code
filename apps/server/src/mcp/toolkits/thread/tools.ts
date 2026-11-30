@@ -1,7 +1,5 @@
 import {
   OrchestratorMcpEnvironmentTarget,
-  ScheduledTaskId,
-  ScheduledTask,
   OrchestrationSearchThreadsInput,
   OrchestrationThreadSearchMatch,
   OrchestrationV2ThreadForkSourcePoint,
@@ -27,7 +25,6 @@ import { McpSchema, Tool, Toolkit } from "effect/ai";
 
 import * as ThreadSearch from "../../../orchestration-v2/ThreadSearch.ts";
 import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
-import * as ScheduledTaskService from "../../../scheduledTasks/ScheduledTaskService.ts";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 
@@ -221,28 +218,6 @@ const ThreadSearchTool = Tool.make("t3_thread_search", {
   .annotate(Tool.Readonly, true)
   .annotate(Tool.Destructive, false);
 
-const ScheduledTaskRunTool = Tool.make("run_scheduled_task_now", {
-  ...commandTool,
-  description:
-    "Run one scheduled task now. Needs a full-access or default caller. Returns its thread, or null if not started. Success means started, not finished.",
-  parameters: Schema.Struct({
-    environmentId: OrchestratorMcpEnvironmentTarget,
-    taskId: ScheduledTaskId,
-  }),
-  success: Schema.Struct({
-    taskId: ScheduledTaskId,
-    threadId: ScheduledTask.fields.threadId,
-    link: Schema.optional(Schema.String),
-    lastRunStatus: ScheduledTask.fields.lastRunStatus,
-    lastRunError: ScheduledTask.fields.lastRunError,
-    runCount: NonNegativeInt,
-    nextRunAt: ScheduledTask.fields.nextRunAt,
-  }),
-  dependencies: [...commandTool.dependencies, ScheduledTaskService.ScheduledTaskService],
-})
-  .annotate(Tool.Destructive, true)
-  .annotate(Tool.OpenWorld, true);
-
 const SubmitOutputTool = Tool.make("t3_submit_output", {
   ...commandTool,
   description:
@@ -257,7 +232,6 @@ const SubmitOutputTool = Tool.make("t3_submit_output", {
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients);
 
 export const ThreadToolkit = Toolkit.make(
-  ScheduledTaskRunTool,
   ThreadSearchTool,
   ThreadConfigureTool,
   ThreadTransferTool,

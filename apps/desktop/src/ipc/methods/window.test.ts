@@ -335,7 +335,7 @@ describe("installRelayTelemetryEnabled", () => {
         return (yield* relayTelemetryEnabled(...args)).afterDiscovery;
       };
       assert.isFalse(yield* after({}, policy({ telemetry: false })));
-      assert.isTrue(yield* after({}, policy({ webhookTasks: false })));
+      assert.isTrue(yield* after({}, policy({ previewTunnel: false })));
       // A policy that cannot be read fails closed.
       assert.isFalse(
         yield* after({}, new ManagedPolicyFileError({ path: "/test", reason: "bad JSON" })),

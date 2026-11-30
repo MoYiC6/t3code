@@ -655,7 +655,6 @@ function ConfiguredCloudLinkRow({
     managedTunnelActive,
     managedTunnelOutOfSync,
     publishAgentActivity,
-    holdWebhooksWhileOffline,
     operationError,
     tunnelLimit,
     needsRelayConfiguration,
@@ -771,29 +770,6 @@ function ConfiguredCloudLinkRow({
     setIsUpdatingPreference(false);
   };
 
-  const updateHoldWebhooks = async (enabled: boolean) => {
-    setIsUpdatingPreference(true);
-    const ok = await reconcileCloudState({
-      managedTunnel: managedTunnelActive,
-      publish: publishAgentActivity,
-      holdWebhooksWhileOffline: enabled,
-    });
-    if (ok) {
-      toastManager.add({
-        type: "success",
-        title: enabled ? gt("Webhooks held while offline") : gt("Webhooks no longer held"),
-        description: enabled
-          ? gt(
-              "T3 Connect keeps webhook requests for up to 24 hours while this environment is offline.",
-            )
-          : gt(
-              "Requests to an offline environment now fail. Anything already held is still delivered.",
-            ),
-      });
-    }
-    setIsUpdatingPreference(false);
-  };
-
   return (
     <>
       {showSwitch ? (
@@ -880,24 +856,6 @@ function ConfiguredCloudLinkRow({
           }
         />
       )}
-      {managedTunnelActive && !signedOut ? (
-        <SettingsRow
-          title={setting("hold-webhooks-while-offline").title}
-          description={gt(
-            "Keep webhook requests for up to 24 hours while this environment is offline, then deliver them. Off: T3 Connect only forwards requests and stores nothing.",
-          )}
-          managed={connectDenial}
-          control={
-            <CloudLinkSwitch
-              ariaLabel={gt("Hold webhook requests while this environment is offline")}
-              checked={holdWebhooksWhileOffline}
-              disabled={switchDisabled}
-              disabledReason={disabledReason}
-              onCheckedChange={(enabled) => void updateHoldWebhooks(enabled)}
-            />
-          }
-        />
-      ) : null}
       {managedTunnelActive && connectDeviceApproval ? (
         <SettingsRow
           title={setting("connect-device-approval").title}

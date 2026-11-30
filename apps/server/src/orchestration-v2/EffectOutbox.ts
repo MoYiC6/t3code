@@ -116,6 +116,7 @@ export const OrchestrationEffectRequestV2 = Schema.Union([
     runId: RunId,
     scopeId: CheckpointScopeId,
   }),
+  // Scheduled tasks were removed; older databases may still hold this effect, which now does nothing.
   Schema.Struct({
     type: Schema.Literal("scheduled-tasks.cleanup"),
   }),

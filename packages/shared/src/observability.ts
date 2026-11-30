@@ -7,7 +7,6 @@ import type * as Exit from "effect/Exit";
 import * as ExitRuntime from "effect/Exit";
 import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
-import * as References from "effect/References";
 import * as Result from "effect/Result";
 import * as Semaphore from "effect/Semaphore";
 import * as Schema from "effect/Schema";
@@ -591,13 +590,6 @@ function redactExitCredentials(exit: Exit.Exit<unknown, unknown>): Exit.Exit<unk
 const ROUTINE_ATTRIBUTE = "t3.trace.routine";
 /** Marks high-volume bookkeeping spans the local trace file may sample. SQLite spans count without it. */
 export const routineSpan = { [ROUTINE_ATTRIBUTE]: true } as const;
-
-/** Runs real work that a routine context (such as the workflow engine) calls without the routine marker. */
-export const withoutRoutineSpans = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-  Effect.updateService(effect, References.TracerSpanAnnotations, (annotations) => {
-    const { [ROUTINE_ATTRIBUTE]: _, ...rest } = annotations;
-    return rest;
-  });
 
 const SLOW_ROUTINE_SPAN_NANOS = 10_000_000n;
 

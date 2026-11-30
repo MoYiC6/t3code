@@ -192,13 +192,6 @@ export function handoffSettings(tool: string, args: unknown, result: unknown): F
       });
     case "t3_thread_send_attachments":
       return { delivery: "auto" };
-    case "schedule_task": {
-      // Omitting the input lets the server decide, so read the saved task.
-      const bound = output.boundThreadId;
-      return bound === null || typeof bound === "string"
-        ? { bindToCurrentThread: bound !== null }
-        : {};
-    }
     default:
       return {};
   }

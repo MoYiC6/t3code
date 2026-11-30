@@ -392,41 +392,6 @@ import {
   ListTextGeneratorModelsResult,
   TextGeneratorError,
 } from "./settings.ts";
-import {
-  WorkflowAnswerInput,
-  WorkflowRequestError,
-  WorkflowDefinitionChangeResult,
-  WorkflowDefinitionDeleteInput,
-  WorkflowDefinitionFiles,
-  WorkflowDefinitionGetInput,
-  WorkflowDefinitionSaveInput,
-  WorkflowRunCancelInput,
-  WorkflowRunDetail,
-  WorkflowRunGetInput,
-  WorkflowRunResumeInput,
-  WorkflowRunsAbout,
-  WorkflowRunsAboutInput,
-  WorkflowCounts,
-  WorkflowRunsUpdate,
-  WorkflowRunsSubscribeInput,
-} from "./workflow.ts";
-import {
-  ScheduledTaskDeleteInput,
-  ScheduledTaskDeleteResult,
-  ScheduledTaskError,
-  ScheduledTaskListInput,
-  ScheduledTaskListResult,
-  ScheduledTaskRunNowInput,
-  ScheduledTaskRotateWebhookTokenInput,
-  ScheduledTaskListWebhookDeliveriesInput,
-  ScheduledTaskListWebhookDeliveriesResult,
-  ScheduledTaskGetWebhookDeliveryInput,
-  ScheduledTaskGetWebhookDeliveryResult,
-  ScheduledTaskRunNowResult,
-  ScheduledTaskSetEnabledInput,
-  ScheduledTaskUpsertInput,
-  ScheduledTaskMutationResult,
-} from "./scheduledTask.ts";
 import { SecretRequestAnswerInput, SecretRequestError } from "./secretRequest.ts";
 import { AgentFeedbackAnswerInput, AgentFeedbackRequestError } from "./agentFeedback.ts";
 import {
@@ -593,28 +558,9 @@ export const WS_METHODS = {
   serverGetUsageSummary: "server.getUsageSummary",
   serverRefreshUsageRates: "server.refreshUsageRates",
 
-  workflowsSubscribe: "workflows.subscribe",
-  workflowsCounts: "workflows.counts",
-  workflowsGet: "workflows.get",
-  workflowsAbout: "workflows.about",
-  workflowsAnswer: "workflows.answer",
-  workflowsResume: "workflows.resume",
-  workflowsCancel: "workflows.cancel",
-  workflowsGetDefinition: "workflows.getDefinition",
-  workflowsSaveDefinition: "workflows.saveDefinition",
-  workflowsDeleteDefinition: "workflows.deleteDefinition",
-
-  scheduledTasksSubscribe: "scheduledTasks.subscribe",
-  scheduledTasksUpsert: "scheduledTasks.upsert",
-  scheduledTasksSetEnabled: "scheduledTasks.setEnabled",
-  scheduledTasksDelete: "scheduledTasks.delete",
-  scheduledTasksRunNow: "scheduledTasks.runNow",
-  scheduledTasksRotateWebhookToken: "scheduledTasks.rotateWebhookToken",
   secretsAnswerRequest: "secrets.answerRequest",
   agentFeedbackAnswerRequest: "agentFeedback.answerRequest",
   guestShareCreate: "guestShare.create",
-  scheduledTasksListWebhookDeliveries: "scheduledTasks.listWebhookDeliveries",
-  scheduledTasksGetWebhookDelivery: "scheduledTasks.getWebhookDelivery",
 
   cloudGetRelayClientStatus: "cloud.getRelayClientStatus",
   cloudInstallRelayClient: "cloud.installRelayClient",
@@ -2184,105 +2130,6 @@ const WsSubscribeServerLifecycleRpc = Rpc.make(WS_METHODS.subscribeServerLifecyc
   stream: true,
 });
 
-const WsWorkflowsSubscribeRpc = Rpc.make(WS_METHODS.workflowsSubscribe, {
-  payload: WorkflowRunsSubscribeInput,
-  success: WorkflowRunsUpdate,
-  error: EnvironmentAuthorizationError,
-  stream: true,
-});
-
-const WsWorkflowsCountsRpc = Rpc.make(WS_METHODS.workflowsCounts, {
-  payload: WorkflowRunsSubscribeInput,
-  success: WorkflowCounts,
-  error: EnvironmentAuthorizationError,
-  stream: true,
-});
-
-const WsWorkflowsGetRpc = Rpc.make(WS_METHODS.workflowsGet, {
-  payload: WorkflowRunGetInput,
-  success: WorkflowRunDetail,
-  error: Schema.Union([WorkflowRequestError, EnvironmentAuthorizationError]),
-});
-
-const WsWorkflowsAboutRpc = Rpc.make(WS_METHODS.workflowsAbout, {
-  payload: WorkflowRunsAboutInput,
-  success: WorkflowRunsAbout,
-  error: Schema.Union([WorkflowRequestError, EnvironmentAuthorizationError]),
-});
-
-const WsWorkflowsAnswerRpc = Rpc.make(WS_METHODS.workflowsAnswer, {
-  payload: WorkflowAnswerInput,
-  error: Schema.Union([WorkflowRequestError, EnvironmentAuthorizationError]),
-});
-
-const WsWorkflowsResumeRpc = Rpc.make(WS_METHODS.workflowsResume, {
-  payload: WorkflowRunResumeInput,
-  error: Schema.Union([WorkflowRequestError, EnvironmentAuthorizationError]),
-});
-
-const WsWorkflowsCancelRpc = Rpc.make(WS_METHODS.workflowsCancel, {
-  payload: WorkflowRunCancelInput,
-  error: Schema.Union([WorkflowRequestError, EnvironmentAuthorizationError]),
-});
-
-const WsWorkflowsGetDefinitionRpc = Rpc.make(WS_METHODS.workflowsGetDefinition, {
-  payload: WorkflowDefinitionGetInput,
-  success: WorkflowDefinitionFiles,
-  error: EnvironmentAuthorizationError,
-});
-
-const WsWorkflowsSaveDefinitionRpc = Rpc.make(WS_METHODS.workflowsSaveDefinition, {
-  payload: WorkflowDefinitionSaveInput,
-  success: WorkflowDefinitionChangeResult,
-  error: EnvironmentAuthorizationError,
-});
-
-const WsWorkflowsDeleteDefinitionRpc = Rpc.make(WS_METHODS.workflowsDeleteDefinition, {
-  payload: WorkflowDefinitionDeleteInput,
-  success: WorkflowDefinitionChangeResult,
-  error: EnvironmentAuthorizationError,
-});
-
-const WsScheduledTasksSubscribeRpc = Rpc.make(WS_METHODS.scheduledTasksSubscribe, {
-  payload: ScheduledTaskListInput,
-  success: ScheduledTaskListResult,
-  error: Schema.Union([ScheduledTaskError, EnvironmentAuthorizationError]),
-  stream: true,
-});
-
-const WsScheduledTasksUpsertRpc = Rpc.make(WS_METHODS.scheduledTasksUpsert, {
-  payload: ScheduledTaskUpsertInput,
-  success: ScheduledTaskMutationResult,
-  error: Schema.Union([ScheduledTaskError, EnvironmentAuthorizationError]),
-});
-
-const WsScheduledTasksSetEnabledRpc = Rpc.make(WS_METHODS.scheduledTasksSetEnabled, {
-  payload: ScheduledTaskSetEnabledInput,
-  success: ScheduledTaskMutationResult,
-  error: Schema.Union([ScheduledTaskError, EnvironmentAuthorizationError]),
-});
-
-const WsScheduledTasksDeleteRpc = Rpc.make(WS_METHODS.scheduledTasksDelete, {
-  payload: ScheduledTaskDeleteInput,
-  success: ScheduledTaskDeleteResult,
-  error: Schema.Union([ScheduledTaskError, EnvironmentAuthorizationError]),
-});
-
-const WsScheduledTasksRunNowRpc = Rpc.make(WS_METHODS.scheduledTasksRunNow, {
-  payload: ScheduledTaskRunNowInput,
-  success: ScheduledTaskRunNowResult,
-  error: Schema.Union([ScheduledTaskError, EnvironmentAuthorizationError]),
-});
-
-const WsScheduledTasksRotateWebhookTokenRpc = Rpc.make(
-  WS_METHODS.scheduledTasksRotateWebhookToken,
-  {
-    payload: ScheduledTaskRotateWebhookTokenInput,
-    success: ScheduledTaskMutationResult,
-    error: Schema.Union([ScheduledTaskError, EnvironmentAuthorizationError]),
-  },
-);
-
 const WsGuestShareCreateRpc = Rpc.make(WS_METHODS.guestShareCreate, {
   payload: GuestShareCreateInput,
   success: GuestShareCreateResult,
@@ -2298,24 +2145,6 @@ const WsAgentFeedbackAnswerRequestRpc = Rpc.make(WS_METHODS.agentFeedbackAnswerR
   payload: AgentFeedbackAnswerInput,
   error: Schema.Union([AgentFeedbackRequestError, EnvironmentAuthorizationError]),
 });
-
-const WsScheduledTasksListWebhookDeliveriesRpc = Rpc.make(
-  WS_METHODS.scheduledTasksListWebhookDeliveries,
-  {
-    payload: ScheduledTaskListWebhookDeliveriesInput,
-    success: ScheduledTaskListWebhookDeliveriesResult,
-    error: Schema.Union([ScheduledTaskError, EnvironmentAuthorizationError]),
-  },
-);
-
-const WsScheduledTasksGetWebhookDeliveryRpc = Rpc.make(
-  WS_METHODS.scheduledTasksGetWebhookDelivery,
-  {
-    payload: ScheduledTaskGetWebhookDeliveryInput,
-    success: ScheduledTaskGetWebhookDeliveryResult,
-    error: Schema.Union([ScheduledTaskError, EnvironmentAuthorizationError]),
-  },
-);
 
 const WsSubscribeAuthAccessRpc = Rpc.make(WS_METHODS.subscribeAuthAccess, {
   payload: Schema.Struct({}),
@@ -2402,26 +2231,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsServerGetUsageSummaryRpc,
   WsServerRefreshUsageRatesRpc,
   WsServerSignalProcessRpc,
-  WsWorkflowsSubscribeRpc,
-  WsWorkflowsCountsRpc,
-  WsWorkflowsGetRpc,
-  WsWorkflowsAboutRpc,
-  WsWorkflowsAnswerRpc,
-  WsWorkflowsResumeRpc,
-  WsWorkflowsCancelRpc,
-  WsWorkflowsGetDefinitionRpc,
-  WsWorkflowsSaveDefinitionRpc,
-  WsWorkflowsDeleteDefinitionRpc,
-  WsScheduledTasksSubscribeRpc,
-  WsScheduledTasksUpsertRpc,
-  WsScheduledTasksSetEnabledRpc,
-  WsScheduledTasksDeleteRpc,
-  WsScheduledTasksRunNowRpc,
-  WsScheduledTasksRotateWebhookTokenRpc,
   WsSecretsAnswerRequestRpc,
   WsAgentFeedbackAnswerRequestRpc,
-  WsScheduledTasksListWebhookDeliveriesRpc,
-  WsScheduledTasksGetWebhookDeliveryRpc,
   WsServerReportClientActivityRpc,
   WsCloudGetRelayClientStatusRpc,
   WsCloudInstallRelayClientRpc,

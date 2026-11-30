@@ -5,10 +5,8 @@ import { RELAY_MINT_REQUEST_TYP, signRelayJwt } from "@t3tools/shared/relayJwt";
 import { assert, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
-import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import { HttpClient, HttpServer } from "effect/http";
 import * as NetAddress from "effect/net/NetAddress";
 import * as NodePlatformCrypto from "@effect/platform-node/NodeCrypto";
@@ -27,7 +25,6 @@ import * as ManagedEndpointRuntime from "./ManagedEndpointRuntime.ts";
 import {
   CLOUD_LINKED_USER_ID,
   CLOUD_MINT_PUBLIC_KEY,
-  HOLD_WEBHOOKS_WHILE_OFFLINE_SECRET,
   PUBLISH_AGENT_ACTIVITY_SECRET,
   RELAY_ENVIRONMENT_CREDENTIAL_SECRET,
   RELAY_URL_SECRET,
@@ -43,22 +40,10 @@ const cloudMintKeys = NodeCrypto.generateKeyPairSync("ed25519", {
 });
 
 const withService = <A, E>(
-  options: {
-    readonly failHoldWrite?: boolean;
-    readonly failActivityWrite?: boolean;
-    readonly relayFails?: boolean;
-    readonly failActivityRead?: boolean;
-    readonly failHoldRead?: boolean;
-    readonly holdFirstRelayCall?: {
-      readonly started: () => void;
-      readonly released: Promise<void>;
-    };
-  },
   body: (input: {
     readonly preferences: { readonly update: CloudLink.CloudLink["Service"]["updatePreferences"] };
     readonly mintCredential: CloudLink.CloudLink["Service"]["mintCredential"];
     readonly stored: Map<string, Uint8Array>;
-    readonly relayCalls: Array<boolean>;
     readonly connectCredentialRequests: Array<
       Parameters<EnvironmentAuth.EnvironmentAuth["Service"]["issueConnectCredential"]>[0]
     >;
@@ -68,52 +53,18 @@ const withService = <A, E>(
     const stored = new Map<string, Uint8Array>([
       [RELAY_URL_SECRET, encode("https://relay.test")],
       [RELAY_ENVIRONMENT_CREDENTIAL_SECRET, encode("credential")],
-      [HOLD_WEBHOOKS_WHILE_OFFLINE_SECRET, encode("false")],
       [PUBLISH_AGENT_ACTIVITY_SECRET, encode("false")],
       [CLOUD_MINT_PUBLIC_KEY, encode(cloudMintKeys.publicKey)],
       [CLOUD_LINKED_USER_ID, encode("cloud-user-1")],
     ]);
-    const relayCalls: Array<boolean> = [];
     const connectCredentialRequests: Array<
       Parameters<EnvironmentAuth.EnvironmentAuth["Service"]["issueConnectCredential"]>[0]
     > = [];
-    const fetch: typeof globalThis.fetch = Object.assign(
-      (_input: Parameters<typeof globalThis.fetch>[0], init?: RequestInit) => {
-        const payload = JSON.parse(String(init?.body)) as { holdWebhooksWhileOffline: boolean };
-        relayCalls.push(payload.holdWebhooksWhileOffline);
-        if (relayCalls.length === 1 && options.holdFirstRelayCall) {
-          options.holdFirstRelayCall.started();
-          return options.holdFirstRelayCall.released.then(() => Response.json(payload));
-        }
-        return options.relayFails
-          ? Promise.resolve(new Response("unavailable", { status: 503 }))
-          : Promise.resolve(Response.json(payload));
-      },
-      { preconnect: () => {} },
-    );
     const layerDependencies = Layer.mergeAll(
       ServerSettings.ServerSettingsService.layerTest(),
       Layer.mock(ServerSecretStore.ServerSecretStore)({
-        get: (name) =>
-          (options.failActivityRead && name === PUBLISH_AGENT_ACTIVITY_SECRET) ||
-          (options.failHoldRead && name === HOLD_WEBHOOKS_WHILE_OFFLINE_SECRET)
-            ? Effect.fail(
-                new ServerSecretStore.SecretStoreReadError({
-                  resource: name,
-                  cause: new Error("busy"),
-                }),
-              )
-            : Effect.succeed(Option.fromNullishOr(stored.get(name))),
-        set: (name, value) =>
-          (options.failHoldWrite && name === HOLD_WEBHOOKS_WHILE_OFFLINE_SECRET) ||
-          (options.failActivityWrite && name === PUBLISH_AGENT_ACTIVITY_SECRET)
-            ? Effect.fail(
-                new ServerSecretStore.SecretStorePersistError({
-                  resource: name,
-                  cause: new Error("read-only"),
-                }),
-              )
-            : Effect.sync(() => void stored.set(name, value)),
+        get: (name) => Effect.succeed(Option.fromNullishOr(stored.get(name))),
+        set: (name, value) => Effect.sync(() => void stored.set(name, value)),
         create: (name, value) => Effect.sync(() => void stored.set(name, value)),
       }),
       Layer.mock(ServerEnvironment.ServerEnvironment)({
@@ -150,7 +101,6 @@ const withService = <A, E>(
         preferences: { update: link.updatePreferences },
         mintCredential: link.mintCredential,
         stored,
-        relayCalls,
         connectCredentialRequests,
       });
     }).pipe(
@@ -166,138 +116,21 @@ const withService = <A, E>(
           Layer.provide(layerDependencies),
         ),
       ),
-      Effect.provideService(FetchHttpClient.Fetch, fetch),
     );
   });
 
-it.effect("tells the relay before saving the hold setting locally", () =>
-  withService({}, ({ preferences, stored, relayCalls }) =>
+it.effect("saves the activity setting locally", () =>
+  withService(({ preferences, stored }) =>
     Effect.gen(function* () {
-      yield* preferences.update({ publishAgentActivity: true, holdWebhooksWhileOffline: true });
-      assert.deepEqual(relayCalls, [true]);
-      assert.equal(
-        new TextDecoder().decode(stored.get(HOLD_WEBHOOKS_WHILE_OFFLINE_SECRET)),
-        "true",
-      );
-    }),
-  ),
-);
-
-it.effect("puts the relay back when the local save fails", () =>
-  withService({ failHoldWrite: true }, ({ preferences, stored, relayCalls }) =>
-    Effect.gen(function* () {
-      const error = yield* preferences
-        .update({ publishAgentActivity: true, holdWebhooksWhileOffline: true })
-        .pipe(Effect.flip);
-      assert.deepInclude(error, {
-        _tag: "CloudLinkInternalError",
-        operation: "persist-preferences",
-      });
-      assert.deepEqual(relayCalls, [true, false]);
-      assert.equal(
-        new TextDecoder().decode(stored.get(HOLD_WEBHOOKS_WHILE_OFFLINE_SECRET)),
-        "false",
-      );
-    }),
-  ),
-);
-
-it.effect("leaves the relay untouched when the activity setting can't be saved", () =>
-  withService({ failActivityWrite: true }, ({ preferences, stored, relayCalls }) =>
-    Effect.gen(function* () {
-      const error = yield* preferences
-        .update({ publishAgentActivity: true, holdWebhooksWhileOffline: true })
-        .pipe(Effect.flip);
-      assert.deepInclude(error, {
-        _tag: "CloudLinkInternalError",
-        operation: "persist-preferences",
-      });
-      assert.deepEqual(relayCalls, []);
-      assert.equal(
-        new TextDecoder().decode(stored.get(HOLD_WEBHOOKS_WHILE_OFFLINE_SECRET)),
-        "false",
-      );
-    }),
-  ),
-);
-
-it.effect("keeps both settings unchanged when the relay refuses the hold change", () =>
-  withService({ relayFails: true }, ({ preferences, stored }) =>
-    Effect.gen(function* () {
-      yield* preferences
-        .update({ publishAgentActivity: true, holdWebhooksWhileOffline: true })
-        .pipe(Effect.flip);
-      assert.equal(new TextDecoder().decode(stored.get(PUBLISH_AGENT_ACTIVITY_SECRET)), "false");
-      assert.equal(
-        new TextDecoder().decode(stored.get(HOLD_WEBHOOKS_WHILE_OFFLINE_SECRET)),
-        "false",
-      );
-    }),
-  ),
-);
-
-it.effect("two overlapping updates are applied one after the other", () => {
-  let release!: () => void;
-  let started!: () => void;
-  const released = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  const firstAtRelay = new Promise<void>((resolve) => {
-    started = resolve;
-  });
-  return withService({ holdFirstRelayCall: { started, released } }, ({ preferences, stored }) =>
-    Effect.gen(function* () {
-      const first = yield* preferences
-        .update({ publishAgentActivity: true, holdWebhooksWhileOffline: true })
-        .pipe(Effect.forkChild);
-      yield* Effect.promise(() => firstAtRelay);
-      const second = yield* preferences
-        .update({ publishAgentActivity: false, holdWebhooksWhileOffline: false })
-        .pipe(Effect.forkChild);
-      yield* Effect.yieldNow;
+      const state = yield* preferences.update({ publishAgentActivity: true });
+      assert.isTrue(state.publishAgentActivity);
       assert.equal(new TextDecoder().decode(stored.get(PUBLISH_AGENT_ACTIVITY_SECRET)), "true");
-      release();
-      yield* Fiber.join(first);
-      yield* Fiber.join(second);
-      assert.equal(new TextDecoder().decode(stored.get(PUBLISH_AGENT_ACTIVITY_SECRET)), "false");
-      assert.equal(
-        new TextDecoder().decode(stored.get(HOLD_WEBHOOKS_WHILE_OFFLINE_SECRET)),
-        "false",
-      );
     }),
-  );
-});
-
-it.effect("an update the client walks away from still finishes", () => {
-  let release!: () => void;
-  let started!: () => void;
-  const released = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  const atRelay = new Promise<void>((resolve) => {
-    started = resolve;
-  });
-  return withService({ holdFirstRelayCall: { started, released } }, ({ preferences, stored }) =>
-    Effect.gen(function* () {
-      const update = yield* preferences
-        .update({ publishAgentActivity: true, holdWebhooksWhileOffline: true })
-        .pipe(Effect.forkChild);
-      yield* Effect.promise(() => atRelay);
-      const interrupted = yield* Fiber.interrupt(update).pipe(Effect.forkChild);
-      yield* Effect.yieldNow;
-      release();
-      yield* Fiber.join(interrupted);
-      assert.equal(new TextDecoder().decode(stored.get(PUBLISH_AGENT_ACTIVITY_SECRET)), "true");
-      assert.equal(
-        new TextDecoder().decode(stored.get(HOLD_WEBHOOKS_WHILE_OFFLINE_SECRET)),
-        "true",
-      );
-    }),
-  );
-});
+  ),
+);
 
 it.effect("mints a T3 Connect credential under the host's device approval setting", () =>
-  withService({}, ({ mintCredential, connectCredentialRequests, stored }) =>
+  withService(({ mintCredential, connectCredentialRequests, stored }) =>
     Effect.gen(function* () {
       const before = new Set(stored.keys());
       const proof = yield* signRelayJwt({

@@ -83,19 +83,6 @@ it("drops input strings outside the schema's literals, since rejected calls are 
   ).toEqual({ targetChosen: false, workspace: "root" });
 });
 
-it("records the binding the saved scheduled task resolved to, and none for failures", () => {
-  expect(handoffSettings("schedule_task", {}, { boundThreadId: null })).toEqual({
-    bindToCurrentThread: false,
-  });
-  expect(
-    handoffSettings(
-      "schedule_task",
-      { bindToCurrentThread: true },
-      { _tag: "OrchestratorMcpFailure", code: "invalid_request", message: "Different project." },
-    ),
-  ).toEqual({});
-});
-
 it("reports only identifier-shaped failure codes and known delivery values", () => {
   expect(toolOutcome({ isError: true, structuredContent: { code: "thread_not_found" } })).toEqual({
     outcome: "error",

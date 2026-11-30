@@ -163,7 +163,6 @@ export function providerRuntimeModeLimitMessage(
 export type ManagedCapability =
   | "remoteClients"
   | "connect"
-  | "webhookTasks"
   | "browserCookieImport"
   | "previewTunnel"
   | "worktreeLayoutCommands";
@@ -182,10 +181,6 @@ function managedCapabilityDeniedMessage(
       );
     case "connect":
       return resolve(msg("{organization}'s policy does not allow T3 Connect.", { organization }));
-    case "webhookTasks":
-      return resolve(
-        msg("{organization}'s policy does not allow webhook tasks.", { organization }),
-      );
     case "browserCookieImport":
       return resolve(
         msg("{organization}'s policy does not allow importing browser cookies.", {

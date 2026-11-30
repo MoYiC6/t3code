@@ -37,7 +37,6 @@ import { cloudChangeReplacesLink, isManagedTunnelActive } from "./t3ConnectState
 export interface CloudLinkDesiredState {
   readonly managedTunnel: boolean;
   readonly publish: boolean;
-  readonly holdWebhooksWhileOffline?: boolean;
 }
 
 const isManagedRelayRequestFailedError = Schema.is(ManagedRelay.ManagedRelayRequestFailedError);
@@ -107,7 +106,6 @@ export function useCloudLinkController(environmentId: EnvironmentId | null) {
   const managedTunnelOutOfSync =
     linkData !== null && !managedTunnelActive && isManagedTunnelActive(linkData, undefined);
   const publishAgentActivity = cloudLinkState.data?.publishAgentActivity ?? false;
-  const holdWebhooksWhileOffline = cloudLinkState.data?.holdWebhooksWhileOffline ?? false;
   const linked = !linkRevoked && (cloudLinkState.data?.linked ?? false);
   const canConfigureRelay = useEnvironmentCanConfigureRelay(environmentId);
   const needsRelayConfiguration = (desired: CloudLinkDesiredState) =>
@@ -229,9 +227,6 @@ export function useCloudLinkController(environmentId: EnvironmentId | null) {
       const prefResult = await updateEnvironmentPreferences({
         target,
         publishAgentActivity: desired.publish,
-        ...(desired.holdWebhooksWhileOffline === undefined
-          ? {}
-          : { holdWebhooksWhileOffline: desired.holdWebhooksWhileOffline }),
       });
       if (prefResult._tag === "Failure") {
         if (!isAtomCommandInterrupted(prefResult)) {
@@ -259,7 +254,6 @@ export function useCloudLinkController(environmentId: EnvironmentId | null) {
     managedTunnelActive,
     managedTunnelOutOfSync,
     publishAgentActivity,
-    holdWebhooksWhileOffline,
     operationError,
     tunnelLimit,
     needsRelayConfiguration,

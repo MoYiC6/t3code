@@ -309,14 +309,9 @@ export const checkCloudReachability: (input: {
 export const updateCloudPreferences: (input: {
   readonly target: CloudLinkTarget;
   readonly publishAgentActivity: boolean;
-  readonly holdWebhooksWhileOffline?: boolean;
 }) => Effect.Effect<CloudLinkState, CloudEnvironmentLinkError, CloudLinkServices> = Effect.fn(
   "linkEnvironment.updateCloudPreferences",
-)(function* (input: {
-  readonly target: CloudLinkTarget;
-  readonly publishAgentActivity: boolean;
-  readonly holdWebhooksWhileOffline?: boolean;
-}) {
+)(function* (input: { readonly target: CloudLinkTarget; readonly publishAgentActivity: boolean }) {
   const { target, ...payload } = input;
   return yield* connectRequest(
     target,

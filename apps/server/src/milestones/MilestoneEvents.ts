@@ -5,7 +5,6 @@ import {
   type MilestoneFilter,
   ProjectId,
   ThreadId,
-  TrimmedNonEmptyString,
 } from "@t3tools/contracts";
 import * as Digest from "effect/crypto/Digest";
 import * as Effect from "effect/Effect";
@@ -25,27 +24,13 @@ const DEFAULT_EVENTS = 100;
 
 const includeSubagentChildren = Schema.optional(
   Schema.Boolean.annotate({
-    description: "Also subagent threads and runs another run invoked.",
+    description: "Also subagent threads.",
   }),
 );
-const workflowRunIds = Schema.optional(Schema.Array(TrimmedNonEmptyString));
 
 const Parameters = Schema.Struct({
   projectIds: Schema.optional(Schema.Array(ProjectId)),
   threadIds: Schema.optional(Schema.Array(ThreadId)),
-  workflowRunIds: Schema.optional(
-    Schema.Array(TrimmedNonEmptyString).annotate({
-      description: "Workflow runs, for the threads that are their agent steps.",
-    }),
-  ),
-  includeSubagentChildren,
-});
-
-const WorkflowParameters = Schema.Struct({
-  workflows: Schema.optional(
-    Schema.Array(TrimmedNonEmptyString).annotate({ description: "Workflow names." }),
-  ),
-  workflowRunIds,
   includeSubagentChildren,
 });
 
@@ -56,20 +41,12 @@ const DESCRIPTIONS: Record<MilestoneEventValue["type"], string> = {
   "thread.guest_request": "A guest on a shared thread asked for something.",
   "thread.guest_request_resolved": "A guest's request was sent, dismissed, or its link closed.",
   "pr.watch_wake": "A watched pull request changed and woke its thread.",
-  "workflow.run_started": "A workflow run started.",
-  "workflow.needs_input": "A workflow run asks a person a question.",
-  "workflow.input_resolved":
-    "A workflow run's question was answered, timed out, withdrawn, or ended with its run.",
-  "workflow.run_paused": "A workflow run paused: a step failed, or someone paused it.",
-  "workflow.run_resumed": "A paused workflow run went on again.",
-  "workflow.run_ended": "A workflow run ended: completed, stopped, skipped or cancelled.",
 };
 
 /**
  * Each milestone type as an MCP event type (SEP-3415), for outside clients to poll, stream or
  * receive by webhook. Cursors are the hub's, so a client that was away catches up on what the
- * hub still keeps. Workflow runs have no project or thread, so their types are narrowed by
- * workflow and run.
+ * hub still keeps.
  */
 export const make = Effect.gen(function* () {
   const hub = yield* MilestoneHub.MilestoneHub;
@@ -103,19 +80,12 @@ export const make = Effect.gen(function* () {
       data: event,
     }));
   const context = { hub, untilRevoked, occurrence };
-  const isWorkflow = (payload: (typeof MilestoneEvent.members)[number]) =>
-    payload.fields.type.literal.startsWith("workflow.");
   return {
-    threads: MilestoneEvent.members
-      .filter((payload) => !isWorkflow(payload))
-      .map((payload) => eventOf(context, payload, Parameters)),
-    workflows: MilestoneEvent.members
-      .filter(isWorkflow)
-      .map((payload) => eventOf(context, payload, WorkflowParameters)),
+    threads: MilestoneEvent.members.map((payload) => eventOf(context, payload, Parameters)),
   };
 });
 
-const eventOf = <P extends typeof Parameters | typeof WorkflowParameters>(
+const eventOf = <P extends typeof Parameters>(
   {
     hub,
     untilRevoked,
