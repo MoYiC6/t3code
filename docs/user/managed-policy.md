@@ -75,7 +75,6 @@ Key constraints:
     "maxRuntimeMode": "auto-accept-edits",
     "clients": ["desktop"],
     "connect": false,
-    "webhookTasks": false,
     "browserCookieImport": false,
     "previewTunnel": false,
     "worktreeLayoutCommands": false,
@@ -109,7 +108,6 @@ When `maxRuntimeMode` is set, users cannot modify provider launch settings (`bin
 
 ### Other capabilities
 
-- `webhookTasks: false`: Disables scheduled-task and workflow webhooks.
 - `browserCookieImport: false`: Disables importing cookies from other browsers.
 - `previewTunnel: false`: Disables remote `localhost` tunneling and port forwarding (streams tabs instead).
 - `worktreeLayoutCommands: false`: Disables `t3.json` `worktreeLayout` `create`/`remove` commands.

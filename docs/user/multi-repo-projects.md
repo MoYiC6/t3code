@@ -81,7 +81,7 @@ Example (`sh`) for a single repo that also initializes submodules:
 
 T3 Code prompts you to approve the exact `create` and `remove` command strings on web/desktop before running them (manage approvals in **Settings → Projects → Worktree layout**; requires `terminal:operate`). Approvals are stored per environment and invalidated if the command string in `t3.json` changes.
 
-- Unapproved commands block worktree creation from mobile, scheduled tasks, and agents.
+- Unapproved commands block worktree creation from mobile and agents.
 - Agents can never approve commands and must be in **Full access** to trigger `worktreeLayout` or worktree-creation setup scripts.
 - Administrators can disable layout commands with [`worktreeLayoutCommands`](./managed-policy.md#other-capabilities).
 
