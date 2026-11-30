@@ -4369,12 +4369,6 @@
   "309b160785f6c473": "Abrir o fork neste chat",
   "6676cd4b8299663f": "Abrir a thread principal neste chat",
   "63e8c7a0ef0513b5": "Threads relacionadas",
-  "9996d9dac573001a": "Abrir em {label}",
-  "15a601a94893277f": "Não foi possível abrir a thread principal",
-  "5eb43f554a5b7a58": "A thread principal foi excluída",
-  "d1f659af28eca0ed": "Delegada de {label}. Conecte-se a ele para abrir a thread principal.",
-  "3b1f3d0fcd1c9fd7": "Delegada de um ambiente vinculado. Conecte-se a ele para abrir a thread principal.",
-  "96fc2108d6a798dc": "Abrir o agente principal em {label}",
   "bc5f7c6821578b8f": "Agentes anteriores",
   "8bcded34eb7e7f09": "Não foi possível mesclar de volta",
   "ed2fc31d28c441da": "Não foi possível desconectar a sessão do agente",
@@ -4398,14 +4392,6 @@
       "v": "v"
     },
     " falhou"
-  ],
-  "0bc72950072ee1aa": [
-    "em ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
   ],
   "3237699bd13dd4bb": "Parar subagente",
   "075398ac562d74b0": "Desconectar a sessão do agente",

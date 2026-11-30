@@ -4370,12 +4370,6 @@
   "309b160785f6c473": "Öppna forken i den här chatten",
   "6676cd4b8299663f": "Öppna den överordnade tråden i den här chatten",
   "63e8c7a0ef0513b5": "Relaterade trådar",
-  "9996d9dac573001a": "Öppna på {label}",
-  "15a601a94893277f": "Kunde inte öppna den överordnade tråden",
-  "5eb43f554a5b7a58": "Den överordnade tråden togs bort",
-  "d1f659af28eca0ed": "Delegerad från {label}. Anslut till den för att öppna den överordnade tråden.",
-  "3b1f3d0fcd1c9fd7": "Delegerad från en länkad miljö. Anslut till den för att öppna den överordnade tråden.",
-  "96fc2108d6a798dc": "Öppna den överordnade agenten på {label}",
   "bc5f7c6821578b8f": "Tidigare agenter",
   "8bcded34eb7e7f09": "Kunde inte merga tillbaka",
   "ed2fc31d28c441da": "Kunde inte koppla från agentsessionen",
@@ -4399,14 +4393,6 @@
       "v": "v"
     },
     " misslyckades"
-  ],
-  "0bc72950072ee1aa": [
-    "på ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
   ],
   "3237699bd13dd4bb": "Stoppa subagent",
   "075398ac562d74b0": "Koppla från agentsession",

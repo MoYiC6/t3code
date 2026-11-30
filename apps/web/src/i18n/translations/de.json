@@ -4372,12 +4372,6 @@
   "309b160785f6c473": "Fork in diesem Chat öffnen",
   "6676cd4b8299663f": "Übergeordneten Thread in diesem Chat öffnen",
   "63e8c7a0ef0513b5": "Verwandte Threads",
-  "9996d9dac573001a": "Auf {label} öffnen",
-  "15a601a94893277f": "Der übergeordnete Thread konnte nicht geöffnet werden",
-  "5eb43f554a5b7a58": "Der übergeordnete Thread wurde gelöscht",
-  "d1f659af28eca0ed": "Delegiert von {label}. Verbinde dich damit, um den übergeordneten Thread zu öffnen.",
-  "3b1f3d0fcd1c9fd7": "Delegiert von einer verknüpften Umgebung. Verbinde dich damit, um den übergeordneten Thread zu öffnen.",
-  "96fc2108d6a798dc": "Übergeordneten Agenten auf {label} öffnen",
   "bc5f7c6821578b8f": "Frühere Agenten",
   "8bcded34eb7e7f09": "Zurückführen fehlgeschlagen",
   "ed2fc31d28c441da": "Agentensitzung konnte nicht getrennt werden",
@@ -4401,14 +4395,6 @@
       "v": "v"
     },
     " fehlgeschlagen"
-  ],
-  "0bc72950072ee1aa": [
-    "auf ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
   ],
   "3237699bd13dd4bb": "Subagent stoppen",
   "075398ac562d74b0": "Agentensitzung trennen",

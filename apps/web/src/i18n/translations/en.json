@@ -4371,12 +4371,6 @@
   "309b160785f6c473": "Open fork in this chat",
   "6676cd4b8299663f": "Open parent thread in this chat",
   "63e8c7a0ef0513b5": "Related threads",
-  "9996d9dac573001a": "Open on {label}",
-  "15a601a94893277f": "Could not open the parent thread",
-  "5eb43f554a5b7a58": "The parent thread was deleted",
-  "d1f659af28eca0ed": "Delegated from {label}. Connect to it to open the parent thread.",
-  "3b1f3d0fcd1c9fd7": "Delegated from a linked environment. Connect to it to open the parent thread.",
-  "96fc2108d6a798dc": "Open parent agent on {label}",
   "bc5f7c6821578b8f": "Previous agents",
   "8bcded34eb7e7f09": "Could not merge back",
   "ed2fc31d28c441da": "Could not disconnect agent session",
@@ -4400,14 +4394,6 @@
       "v": "v"
     },
     " failed"
-  ],
-  "0bc72950072ee1aa": [
-    "on ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
   ],
   "3237699bd13dd4bb": "Stop subagent",
   "075398ac562d74b0": "Disconnect agent session",
