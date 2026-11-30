@@ -36,16 +36,12 @@ switch it off without removing it. The names `t3-code` and `t3-code-direct` are 
 own servers.
 
 These servers come on top of the ones each agent loads from its own config, which T3 Code never
-edits. Claude, Codex, Cursor, OpenCode and the ACP agents (such as Grok, Kiro and Antigravity) get
-them; an ACP agent that doesn't support URL servers gets only the command ones. OpenCode 1.x gets
-them only when T3 Code starts the OpenCode server, not on one set by URL. Muse Code and Pi aren't
-supported yet.
+edits. Pi doesn't get them yet.
 
 ## Skills
 
 `"disabledSkills": ["grill-me"]` hides those skills from agents on the environment. Use each skill's
-exact name. Only Claude, Codex and OpenCode apply it; other agents have no way to hide one skill, so they
-can still use it.
+exact name. Pi has no way to hide one skill yet, so it can still use it.
 
 ## Per project
 
