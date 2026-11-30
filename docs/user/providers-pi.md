@@ -15,7 +15,7 @@ T3 Code runs [Pi](https://pi.dev) itself, using its bundled Pi SDK, while keepin
 - **Models, thinking & speed**: Discovers Pi models, thinking levels, and `serviceTiers` (exposed as a speed picker).
 - **Native sessions**: Resume, rollback, and same-instance forks use Pi's native session files; switching providers uses a [portable handoff](./portable-handoffs.md).
 - **Skills & extensions**: Pi user and trusted project skills appear in `$`. Extension `select`, `confirm`, `input`, and `editor` dialogs render in the composer, notifications appear in the activity log, and status text appears near the composer.
-- **Subagents**: T3 Code's `delegate_task` creates full child threads; Pi's example `subagent` extension also displays task progress/results (read-only).
+- **Subagents**: Pi's example `subagent` extension shows task progress and results in the thread (read-only). See [Subagents](./subagents.md).
 
 ## Permission modes
 
