@@ -11,8 +11,6 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   cliTerminalStep,
-  codexCardProvider,
-  codexNeedsSetup,
   groupWelcomeAgents,
   turnedOnInstance,
   welcomeOffersPhone,
@@ -178,57 +176,6 @@ describe("turnedOnInstance", () => {
     });
     expect(resolveProviderInstanceEnabled(migrated)).toBe(true);
     expect(migrated.config).toEqual({ enabled: true, launchArgs: "--offline" });
-  });
-});
-
-describe("codexNeedsSetup", () => {
-  it("opens the setup card only while Codex is not signed in", () => {
-    const setup = (overrides: Partial<ServerProvider>) =>
-      codexNeedsSetup(provider("Codex", overrides), undefined);
-
-    expect(setup({ installed: false, status: "error", auth: { status: "unknown" } })).toBe(true);
-    expect(setup({ auth: { status: "unauthenticated" } })).toBe(true);
-    // A check that timed out can still sign in with ChatGPT.
-    expect(setup({ status: "error", auth: { status: "unknown" } })).toBe(true);
-    // Signed in from its home files but the binary is gone: Install, not the card.
-    expect(setup({ installed: false, status: "error" })).toBe(false);
-    // A broken version gets Update on its row.
-    expect(
-      setup({
-        auth: { status: "unauthenticated" },
-        compatibilityAdvisory: {
-          status: "broken",
-          message: null,
-          recommendedVersion: null,
-          recommendedRange: null,
-        },
-      }),
-    ).toBe(false);
-    expect(setup({})).toBe(false);
-    const claude = provider("Claude", { auth: { status: "unauthenticated" } });
-    expect(codexNeedsSetup(claude, undefined)).toBe(false);
-  });
-});
-
-describe("codexCardProvider", () => {
-  it("keeps the card on Codex's last status while a rebuild drops it, and closes once signed in", () => {
-    const signedOut = provider("Codex", { auth: { status: "unauthenticated" } });
-    const card = (providers: ReadonlyArray<ServerProvider>, last: ServerProvider | null = null) =>
-      codexCardProvider({ providers, instanceId: signedOut.instanceId, last, settings: undefined });
-
-    expect(card([signedOut])).toBe(signedOut);
-    // The instance is missing for one update while it is rebuilt.
-    expect(card([], signedOut)).toBe(signedOut);
-    expect(card([], provider("Other"))).toBeNull();
-    expect(card([provider("Codex")])).toBeNull();
-    expect(
-      codexCardProvider({
-        providers: [signedOut],
-        instanceId: null,
-        last: null,
-        settings: undefined,
-      }),
-    ).toBeNull();
   });
 });
 

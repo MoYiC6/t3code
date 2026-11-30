@@ -2,18 +2,9 @@ import type { UsageProviderKind } from "@t3tools/contracts";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import { providerColors } from "./providerColors";
 
-export const PROVIDER_ORDER: readonly UsageProviderKind[] = [
-  "codex",
-  "claude",
-  "grok",
-  "cursor",
-  "opencode",
-  "pi",
-  "muse",
-];
+export const PROVIDER_ORDER: readonly UsageProviderKind[] = ["claude", "pi"];
 
 export function usageProviderKind(driver: string): UsageProviderKind | null {
-  if (driver === "claudeAgent") return "claude";
   return PROVIDER_ORDER.find((kind) => kind === driver) ?? null;
 }
 

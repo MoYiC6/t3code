@@ -4,16 +4,9 @@ import { mFallback, msg } from "gt-i18n";
 import { formatConjunctionList } from "./listFormat.ts";
 import type { MFunctionType } from "gt-i18n/types";
 
-const CLAUDE_CODE_NAME = "Claude Code";
-
 function withV(version: string): string {
   return version.startsWith("v") ? version : `v${version}`;
 }
-
-// The stable cask lags npm; the conflicting claude-code@latest cask tracks it.
-const HOMEBREW_STABLE_CASK_UPDATE_COMMAND = "brew upgrade --cask claude-code";
-const HOMEBREW_LATEST_CASK_SWITCH_COMMAND =
-  "brew uninstall --cask claude-code && brew install --cask claude-code@latest";
 
 type UpdateRequiredProvider = Pick<
   ServerProvider,
@@ -71,10 +64,7 @@ export function formatProviderUpdateRequiredNotice(
   const models = matchingUpdateRequiredModels(provider, searchQuery);
   if (models.length === 0) return null;
   const minVersion = highestMinVersion(models);
-  const providerName =
-    provider.driver === "claudeAgent"
-      ? CLAUDE_CODE_NAME
-      : (PROVIDER_DISPLAY_NAMES[provider.driver] ?? provider.driver);
+  const providerName = PROVIDER_DISPLAY_NAMES[provider.driver] ?? provider.driver;
   const version = withV(minVersion);
   const names = formatConjunctionList(
     models.map((model) => model.name),
@@ -83,24 +73,6 @@ export function formatProviderUpdateRequiredNotice(
   );
   const runtime = provider.driver === "codex" ? "codex" : "other";
   const latestVersion = channelLatestVersionBelow(provider, minVersion);
-  if (
-    latestVersion &&
-    provider.driver === "claudeAgent" &&
-    provider.versionAdvisory?.updateCommand === HOMEBREW_STABLE_CASK_UPDATE_COMMAND
-  ) {
-    return resolve(
-      msg(
-        "Using {names} requires {providerName} {version} or newer, but the claude-code Homebrew cask only has {latestVersion}. Switch to the claude-code@latest cask: {command}",
-        {
-          providerName,
-          version,
-          names,
-          latestVersion: withV(latestVersion),
-          command: HOMEBREW_LATEST_CASK_SWITCH_COMMAND,
-        },
-      ),
-    );
-  }
   if (latestVersion) {
     return resolve(
       msg(

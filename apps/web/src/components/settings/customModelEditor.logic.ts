@@ -39,67 +39,9 @@ export interface DescriptorPreset {
   readonly choices?: ReadonlyArray<{ id: string; label: string; isDefault?: boolean }>;
 }
 
-const EFFORT_CHOICES = [
-  { id: "low", label: msg("Low", { $context: "reasoning level" }) },
-  { id: "medium", label: msg("Medium", { $context: "reasoning level" }), isDefault: true },
-  { id: "high", label: msg("High", { $context: "reasoning level" }) },
-  { id: "xhigh", label: msg("Extra High", { $context: "reasoning level" }) },
-] as const;
-
 export const DESCRIPTOR_PRESETS_BY_KIND: Partial<
   Record<ProviderDriverKind, ReadonlyArray<DescriptorPreset>>
 > = {
-  [ProviderDriverKind.make("codex")]: [
-    {
-      id: "reasoningEffort",
-      label: msg("Reasoning", { $context: "model option name" }),
-      type: "select",
-      choices: EFFORT_CHOICES,
-    },
-    {
-      id: "serviceTier",
-      label: msg("Speed", { $context: "model option name" }),
-      type: "select",
-      choices: [
-        { id: "default", label: msg("Standard", { $context: "speed tier" }), isDefault: true },
-        { id: "fast", label: msg("Fast", { $context: "speed tier" }) },
-      ],
-    },
-  ],
-  [ProviderDriverKind.make("claudeAgent")]: [
-    {
-      id: "effort",
-      label: msg("Reasoning", { $context: "model option name" }),
-      type: "select",
-      choices: [
-        { id: "low", label: msg("Low", { $context: "reasoning level" }) },
-        { id: "medium", label: msg("Medium", { $context: "reasoning level" }) },
-        { id: "high", label: msg("High", { $context: "reasoning level" }), isDefault: true },
-        { id: "xhigh", label: msg("Extra High", { $context: "reasoning level" }) },
-        { id: "max", label: msg("Max", { $context: "reasoning level" }) },
-      ],
-    },
-    { id: "fastMode", label: msg("Fast Mode", { $context: "model option name" }), type: "boolean" },
-    { id: "thinking", label: msg("Thinking", { $context: "model option name" }), type: "boolean" },
-  ],
-  [ProviderDriverKind.make("cursor")]: [
-    {
-      id: "reasoning",
-      label: msg("Reasoning", { $context: "model option name" }),
-      type: "select",
-      choices: EFFORT_CHOICES,
-    },
-    { id: "fastMode", label: msg("Fast Mode", { $context: "model option name" }), type: "boolean" },
-    { id: "thinking", label: msg("Thinking", { $context: "model option name" }), type: "boolean" },
-  ],
-  [ProviderDriverKind.make("grok")]: [
-    {
-      id: "reasoningEffort",
-      label: msg("Reasoning", { $context: "model option name" }),
-      type: "select",
-      choices: EFFORT_CHOICES,
-    },
-  ],
   [ProviderDriverKind.make("pi")]: [
     {
       id: "thinking",
@@ -113,23 +55,6 @@ export const DESCRIPTOR_PRESETS_BY_KIND: Partial<
         { id: "high", label: msg("High", { $context: "reasoning level" }) },
         { id: "xhigh", label: msg("Extra High", { $context: "reasoning level" }) },
         { id: "max", label: msg("Max", { $context: "reasoning level" }) },
-      ],
-    },
-  ],
-  [ProviderDriverKind.make("opencode")]: [
-    {
-      id: "variant",
-      label: msg("Reasoning", { $context: "model option name" }),
-      type: "select",
-      choices: EFFORT_CHOICES,
-    },
-    {
-      id: "agent",
-      label: msg("Agent", { $context: "model option name" }),
-      type: "select",
-      choices: [
-        { id: "build", label: msg("Build", { $context: "OpenCode agent name" }), isDefault: true },
-        { id: "plan", label: msg("Plan", { $context: "OpenCode agent name" }) },
       ],
     },
   ],
@@ -207,14 +132,10 @@ export function draftFromDefinition(entry: CustomModelDefinition): CustomModelDr
   };
 }
 
-/** Claude context choices require runtime suffix mappings that custom entries do not carry. */
 export function descriptorsFromCapabilities(
   capabilities: ModelCapabilities | null | undefined,
-  driverKind: ProviderDriverKind | null,
 ): EditorDescriptor[] {
-  return (capabilities?.optionDescriptors ?? [])
-    .filter((descriptor) => driverKind !== "claudeAgent" || descriptor.id !== "contextWindow")
-    .map(descriptorToEditor);
+  return (capabilities?.optionDescriptors ?? []).map(descriptorToEditor);
 }
 
 export function validateDraft(

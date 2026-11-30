@@ -14,12 +14,7 @@ const EMPTY_CAPABILITIES: ModelCapabilities = createModelCapabilities({
   optionDescriptors: [],
 });
 const DEFAULT_DRIVER_KIND = ProviderDriverKind.make("pi");
-const RUNTIME_MODEL_CATALOG_DRIVERS: ReadonlySet<string> = new Set([
-  "codex",
-  "opencode",
-  "cursor",
-  "pi",
-]);
+const RUNTIME_MODEL_CATALOG_DRIVERS: ReadonlySet<string> = new Set(["pi"]);
 
 // These drivers discover models at runtime, so a refresh can briefly omit a model the user chose.
 export function hasRuntimeModelCatalog(provider: ProviderDriverKind): boolean {

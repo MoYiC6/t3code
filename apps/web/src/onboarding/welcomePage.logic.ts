@@ -3,7 +3,6 @@ import {
   managedCapabilityDenial,
   type ManagedPolicySummary,
   type ProviderInstanceConfig,
-  type ProviderInstanceId,
   resolveProjectProviderInstanceEnabled,
   type ServerProvider,
   type ServerSettings,
@@ -111,29 +110,6 @@ export function cliTerminalStep(
 }
 
 /**
- * Whether Codex's row opens its setup card, which offers ChatGPT sign-in or the CLI. A signed-in
- * or broken Codex gets its plain row action instead, since the card has nothing left for it.
- */
-export function codexNeedsSetup(
-  provider: ServerProvider,
-  settings: ComputerSettings | null | undefined,
-) {
-  if (
-    provider.driver !== "codex" ||
-    provider.auth.status === "authenticated" ||
-    isBrokenVersion(provider)
-  ) {
-    return false;
-  }
-  const state = welcomeAgentState(provider, settings);
-  return (
-    state === "install" ||
-    state === "signIn" ||
-    (state === "attention" && isProviderAvailable(provider))
-  );
-}
-
-/**
  * The phone joins by signing in to T3 Connect, which shares the primary computer. Another
  * computer, a build without T3 Connect, or a policy that turns it off gets no Phone section.
  */
@@ -151,26 +127,4 @@ export function welcomeOffersPhone(input: {
     managedCapabilityDenial(input.policy, "remoteClients") === undefined &&
     managedCapabilityDenial(input.policy, "connect") === undefined
   );
-}
-
-/**
- * The Codex instance the setup card shows, or null when the card is closed. A rebuild briefly
- * drops an instance from the list, so the card keeps its last status meanwhile instead of
- * unmounting and losing a sign-in in progress.
- */
-export function codexCardProvider(input: {
-  readonly providers: ReadonlyArray<ServerProvider> | null | undefined;
-  readonly instanceId: ProviderInstanceId | null;
-  readonly last: ServerProvider | null;
-  readonly settings: ComputerSettings | null | undefined;
-}) {
-  if (input.instanceId === null) return null;
-  const provider =
-    input.providers?.find((candidate) => candidate.instanceId === input.instanceId) ??
-    (input.last?.instanceId === input.instanceId ? input.last : undefined);
-  if (provider === undefined) return null;
-  const open =
-    codexNeedsSetup(provider, input.settings) ||
-    welcomeAgentState(provider, input.settings) === "checking";
-  return open ? provider : null;
 }

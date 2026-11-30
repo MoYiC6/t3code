@@ -900,9 +900,6 @@ function ThreadDetailBody(
     }
     if (props.selectedThread.goal !== null && contentPresentationKind === "ready") {
       const goal = presentProviderGoal(props.selectedThread.goal, false, messages);
-      const goalDriver = props.serverConfig?.providers.find(
-        (provider) => provider.instanceId === props.selectedThread.modelSelection.instanceId,
-      )?.driver;
       const goalAction = (
         label: string,
         accessibilityLabel: string,
@@ -913,10 +910,9 @@ function ThreadDetailBody(
         disabled: !props.canOperateThread || goalCommandPending,
         onPress: () => void runGoalCommand(command),
       });
-      // The server rejects Claude resume. Resume would stop unrelated work, so it waits
-      // for the thread to go idle.
+      // Resume would stop unrelated work, so it waits for the thread to go idle.
       const goalActions = [
-        ...(goal.canResume && goalDriver !== "claudeAgent" && !props.activeThreadBusy
+        ...(goal.canResume && !props.activeThreadBusy
           ? [goalAction(gt("Resume"), gt("Resume goal"), "/goal resume")]
           : []),
         goalAction(gt("Clear"), gt("Clear goal"), "/goal clear"),
