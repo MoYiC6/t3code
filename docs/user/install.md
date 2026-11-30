@@ -80,9 +80,9 @@ Install from the [App Store](https://apps.apple.com/us/app/t3-code-remote-claude
 
 Open **Settings → Providers** (web or desktop), select the environment, and enable the providers you use. Installation and sign-in always happen on the **environment's machine**.
 
-| Provider | Install and authenticate                                                  | Guide                   |
-| -------- | ------------------------------------------------------------------------- | ----------------------- |
-| **Pi**   | Install [Pi](./providers-pi.md) (Node.js 22.19+) and run `pi` → `/login`. | [Pi](./providers-pi.md) |
+| Provider | Install and authenticate                              | Guide                   |
+| -------- | ----------------------------------------------------- | ----------------------- |
+| **Pi**   | Built in. Sign in with `pi` → `/login` or an API key. | [Pi](./providers-pi.md) |
 
 - **Binary path**: If a CLI isn't on the server's `PATH` (common with version managers), set **Binary path** in the provider's settings.
 - **Updates**: Click **Update now** on outdated provider cards (supports Homebrew, mise `latest`, npm/pnpm/Yarn/Bun/Volta/Vite+, or the CLI's own updater; update Nix, Chocolatey, or pinned mise installs manually).

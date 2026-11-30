@@ -1,15 +1,14 @@
 # Pi
 
-Run your existing [Pi](https://pi.dev) (**0.84.3+**, Node.js **22.19+**) installation in T3 Code while keeping Pi's models, auth, extensions, skills, and native session history.
+T3 Code runs [Pi](https://pi.dev) itself, using its bundled Pi SDK, while keeping your Pi models, auth, extensions, skills, and native session history in `~/.pi/agent`.
 
 ## Set up Pi
 
-1. Install Pi on the server machine (via Pi's installer or `npm install -g --ignore-scripts @earendil-works/pi-coding-agent`).
-2. Run `pi` and `/login` in a terminal on the server (over SSH for remote hosts, or set your model provider's API key in the Pi instance's environment variables).
-3. Open **Settings → Providers**, enable **Pi**, and refresh. Set **Binary path** if `pi` isn't on `PATH`.
+1. Sign in to a model provider: run `pi` and `/login` in a terminal on the server (over SSH for remote hosts), or set your model provider's API key in the Pi instance's environment variables. You don't need the `pi` CLI to run Pi in T3 Code, only to sign in this way.
+2. Open **Settings → Providers**, enable **Pi**, and refresh.
 
 - In **Launch arguments**, `--provider` must be paired with `--model`. Flags that alter Pi's execution mode or session selection are rejected because T3 Code manages them.
-- Update installer-managed Pi with `pi update`, or via your package manager (e.g. `nix profile upgrade pi`).
+- Pi updates with T3 Code. Updating a separately installed `pi` CLI does not change the Pi that T3 Code runs.
 
 ## Features and extensions
 
