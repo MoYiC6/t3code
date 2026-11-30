@@ -29,14 +29,6 @@ const providers = [
   { driver: "codex", models: [{ slug: "gpt-6-sol" }] },
   { driver: "pi", models: [{ slug: "/Users/jane/models/llama.gguf", aliases: ["pi-local"] }] },
   { driver: "claudeAgent", models: [{ slug: "claude-opus-5-5" }, { slug: "claude-haiku-4-5" }] },
-  // Antigravity ships models before the bundled manifest lists them.
-  {
-    driver: "antigravity",
-    models: [
-      { slug: "gemini-4-neon", aliases: ["antigravity-default"] },
-      { slug: "gemini-4-hydrogen" },
-    ],
-  },
 ].map(
   ({ driver, models }) =>
     ({
@@ -335,9 +327,6 @@ describe("provider usage reporting", () => {
   });
 
   it("maps vendor catalog aliases to their slug and user-configured models to their driver", () => {
-    expect(label("antigravity", "gemini-4-hydrogen")).toBe("gemini-4-hydrogen");
-    expect(label("antigravity", "antigravity-default")).toBe("gemini-4-neon");
-    expect(label("antigravity", "gemini-4-neon-low")).toBe("gemini-4-neon");
     expect(label("pi", "pi-local")).toBe("custom:pi");
     expect(label("pi", "/Users/jane/models/qwen-coder.gguf")).toBe("custom:pi");
   });

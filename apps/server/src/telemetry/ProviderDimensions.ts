@@ -47,7 +47,6 @@ const VENDOR_CATALOG_DRIVERS: ReadonlySet<string> = new Set([
   "claudeAgent",
   "cursor",
   "grok",
-  "antigravity",
   "kiro",
   "muse",
 ]);
@@ -61,9 +60,9 @@ const listsVendorModels = ({ driver, auth }: ServerProvider) =>
 
 /**
  * The model name analytics reports. A routed id, alias, or dated snapshot that the
- * bundled manifest or a vendor's own model list knows, such as `anthropic/claude-opus-5-5`
- * or `antigravity-default`, maps to its catalog slug. Any other id can name a user, a
- * deployment, or a local file, so it reports only the driver as `custom:<driver>`.
+ * bundled manifest or a vendor's own model list knows, such as `anthropic/claude-opus-5-5`,
+ * maps to its catalog slug. Any other id can name a user, a deployment, or a local file, so it
+ * reports only the driver as `custom:<driver>`.
  */
 export function modelLabel(
   providers: ReadonlyArray<ServerProvider>,

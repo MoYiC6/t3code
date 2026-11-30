@@ -482,7 +482,7 @@ function makeLocalCommandHarness(input: {
   readonly nativeGoals?: boolean;
   readonly canForkWhileSourceRunning?: boolean;
   readonly exposesNativeTurnId?: boolean;
-  readonly goalDriver?: "opencode" | "antigravity";
+  readonly goalDriver?: "opencode";
   readonly worktreePath?: string;
   readonly worktreesDir?: string;
   readonly workspaceRoot?: string;
@@ -2742,8 +2742,6 @@ effectIt.effect.each(
     [
       { goalDriver: "opencode", nativeGoals: false },
       { goalDriver: "opencode", nativeGoals: true },
-      { goalDriver: "antigravity", nativeGoals: false },
-      { goalDriver: "antigravity", nativeGoals: true },
     ] as const
   ).flatMap((choice) => [
     { ...choice, resuming: false },
