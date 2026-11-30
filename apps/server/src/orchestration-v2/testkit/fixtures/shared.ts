@@ -37,14 +37,8 @@ export const PROVIDER_THREAD_RESUME_FIRST_PROMPT =
   "Respond with exactly: provider thread resume fixture first turn complete";
 export const PROVIDER_THREAD_RESUME_SECOND_PROMPT =
   "Using the conversation history available in this resumed thread, first repeat the exact final answer you gave in the previous turn. Then on a new line write exactly: provider thread resume fixture second turn complete";
-const TOOL_CALL_READ_ONLY_WORKSPACE_ROOT = "/tmp/claude-replay-tool_call_read_only";
-export const TOOL_CALL_READ_ONLY_PROMPT = `Read ${TOOL_CALL_READ_ONLY_WORKSPACE_ROOT}/package.json and ${TOOL_CALL_READ_ONLY_WORKSPACE_ROOT}/tsconfig.json, then answer exactly: read only tool fixture complete`;
-export const TOOL_CALL_WRITE_PROMPT =
-  "Create or overwrite .codex-probe-write-action.txt with exactly this text: codex app-server approval fixture. Use a local shell command or file edit only, then briefly report what happened. Do not read package metadata, use GitHub, use web, or use MCP.";
 export const MESSAGE_STEERING_INITIAL_PROMPT =
   "Respond with exactly: steering fixture initial response";
-export const TURN_INTERRUPT_PROMPT =
-  "Do not answer immediately. First run the local shell command `sleep 30`, then respond with exactly: interrupt fixture should not finish naturally.";
 export const TURN_INTERRUPT_MID_TOOL_PROMPT =
   "Run this exact local command: `node -e \"console.log('interrupt fixture tool started'); setTimeout(() => {}, 30000)\"`. Do not answer until it completes, then respond exactly: interrupt fixture should not finish naturally.";
 export const MESSAGE_STEERING_STEER_PROMPT =
@@ -54,10 +48,6 @@ export const THREAD_ROLLBACK_FIRST_PROMPT =
 export const THREAD_ROLLBACK_SECOND_PROMPT =
   "Respond with exactly: rollback fixture second turn complete";
 export const THREAD_ROLLBACK_AFTER_PROMPT = "Repeat the conversation verbatim.";
-export const TODO_LIST_PROMPT =
-  "Use the update_plan tool to track exactly three steps: inspect package.json, inspect tsconfig.json, report completion. Then read package.json and tsconfig.json, and answer exactly: todo list fixture complete";
-export const PLAN_QUESTIONS_PROMPT =
-  "Use request_user_input to ask one multiple-choice clarifying question about whether this fixture should prefer strict schemas or UI flexibility. After receiving the answer, respond exactly: plan questions fixture complete";
 
 export type OrchestratorFixtureInputStep =
   | {
@@ -226,39 +216,6 @@ export const PI_MODEL_SELECTION = {
   instanceId: ProviderInstanceId.make("pi"),
   model: "openrouter/deepseek/deepseek-v4-flash",
 } satisfies ModelSelection;
-
-export const ACP_REGISTRY_MODEL_SELECTION = {
-  instanceId: ProviderInstanceId.make("acpRegistry"),
-  model: "default",
-} satisfies ModelSelection;
-
-export const READ_ONLY_ON_REQUEST_POLICY = {
-  approvalPolicy: "on-request",
-  sandboxPolicy: {
-    type: "readOnly",
-    access: { type: "fullAccess" },
-    networkAccess: false,
-  },
-} as const satisfies RuntimePolicyV2Override;
-
-export const READ_ONLY_NEVER_POLICY = {
-  approvalPolicy: "never",
-  sandboxPolicy: {
-    type: "readOnly",
-    access: { type: "fullAccess" },
-    networkAccess: false,
-  },
-} as const satisfies RuntimePolicyV2Override;
-
-export const WORKSPACE_NEVER_POLICY = {
-  approvalPolicy: "never",
-  sandboxPolicy: {
-    type: "workspaceWrite",
-    writableRoots: [],
-    readOnlyAccess: { type: "fullAccess" },
-    networkAccess: false,
-  },
-} as const satisfies RuntimePolicyV2Override;
 
 function createThreadCommand(input: {
   readonly commandId: CommandId;
@@ -1184,23 +1141,6 @@ export function assertRuntimeRequestCounts(
   }
 }
 
-export function assertRuntimeRequestKinds(
-  projection: OrchestrationV2ThreadProjection,
-  expectedKinds: ReadonlyArray<string>,
-) {
-  assert.deepEqual(
-    projection.runtimeRequests.map((request) => request.kind),
-    expectedKinds,
-  );
-}
-
-export function assertAllRuntimeRequestsResolved(projection: OrchestrationV2ThreadProjection) {
-  assert.deepEqual(
-    projection.runtimeRequests.map((request) => request.status),
-    projection.runtimeRequests.map(() => "resolved"),
-  );
-}
-
 export function assertConversationMessageRoles(
   projection: OrchestrationV2ThreadProjection,
   expectedRoles: ReadonlyArray<string>,
@@ -1208,28 +1148,6 @@ export function assertConversationMessageRoles(
   assert.deepEqual(
     projection.messages.map((message) => message.role),
     expectedRoles,
-  );
-}
-
-export function assertNoAcpClientFileOrTerminalRequests(transcript: ProviderReplayTranscript) {
-  const frames = transcript.entries.flatMap((entry) =>
-    entry.type === "runtime_exit"
-      ? []
-      : [entry.frame as { method?: unknown; params?: { clientCapabilities?: unknown } }],
-  );
-  assert.deepInclude(
-    frames.find((frame) => frame.method === "initialize")?.params?.clientCapabilities ?? {},
-    { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
-    "T3 must not advertise client fs or terminals",
-  );
-  assert.deepEqual(
-    frames.flatMap((frame) =>
-      typeof frame.method === "string" && /^(fs|terminal)\//u.test(frame.method)
-        ? [frame.method]
-        : [],
-    ),
-    [],
-    "the agent must not route file or terminal work through T3",
   );
 }
 

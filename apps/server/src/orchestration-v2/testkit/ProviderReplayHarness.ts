@@ -247,7 +247,7 @@ export function runOrchestratorV2ProviderReplayScenario<
   }).pipe(Effect.provide(layer));
 }
 
-export function layerProviderReplay<Transcript extends ProviderReplayTranscript, Error>(
+function layerProviderReplay<Transcript extends ProviderReplayTranscript, Error>(
   scenario: OrchestratorV2ProviderReplayScenario<Transcript>,
   harness: OrchestratorV2ProviderReplayHarness<Transcript, Error>,
   options: {
