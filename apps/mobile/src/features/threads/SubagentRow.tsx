@@ -119,20 +119,11 @@ function SubagentMetadata(props: {
   const messages = useMessages();
   // A task in a linked environment runs a provider instance of that environment.
   const config = useEnvironmentServerConfig(subagent.remoteChild?.environmentId ?? environmentId);
-  const providers = (config?.providers ?? []).map((candidate) => {
-    const rawConfig = config?.settings.providerInstances[candidate.instanceId]?.config;
-    const instanceConfig =
-      rawConfig !== null && typeof rawConfig === "object"
-        ? (rawConfig as Readonly<Record<string, unknown>>)
-        : null;
-    const agentId = instanceConfig?.source === "local" ? undefined : instanceConfig?.agentId;
-    return {
-      ...candidate,
-      driverKind: candidate.driver,
-      accentColor: normalizeProviderAccentColor(candidate.accentColor),
-      acpRegistryAgentId: typeof agentId === "string" ? agentId.trim() || undefined : undefined,
-    };
-  });
+  const providers = (config?.providers ?? []).map((candidate) => ({
+    ...candidate,
+    driverKind: candidate.driver,
+    accentColor: normalizeProviderAccentColor(candidate.accentColor),
+  }));
   const provider = providers.find(
     (candidate) => candidate.instanceId === subagent.providerInstanceId,
   );

@@ -58,19 +58,10 @@ function SubagentAvatar(props: {
   // A remote task's own driver is only a "remote" label.
   const driver =
     provider?.driver ?? (props.item.remoteChild === undefined ? props.item.driver : undefined);
-  const badgeEntries = providers.map((candidate) => {
-    const rawConfig = props.config?.settings.providerInstances[candidate.instanceId]?.config;
-    const instanceConfig =
-      rawConfig !== null && typeof rawConfig === "object"
-        ? (rawConfig as Readonly<Record<string, unknown>>)
-        : null;
-    const agentId = instanceConfig?.source === "local" ? undefined : instanceConfig?.agentId;
-    return {
-      ...candidate,
-      driverKind: candidate.driver,
-      acpRegistryAgentId: typeof agentId === "string" ? agentId.trim() || undefined : undefined,
-    };
-  });
+  const badgeEntries = providers.map((candidate) => ({
+    ...candidate,
+    driverKind: candidate.driver,
+  }));
   const badgeEntry = badgeEntries.find(
     (candidate) => candidate.instanceId === props.item.providerInstanceId,
   );

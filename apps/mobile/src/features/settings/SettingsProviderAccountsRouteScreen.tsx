@@ -123,9 +123,7 @@ function managedProviders(
 }
 
 function canManageProvider(provider: ServerProvider) {
-  return Boolean(
-    provider.setup?.canAuthenticate || (provider.driver === "acpRegistry" && provider.installed),
-  );
+  return Boolean(provider.setup?.canAuthenticate);
 }
 
 function ProviderAccount({
@@ -167,22 +165,12 @@ function ProviderAccount({
   const signedIn =
     provider.auth.status === "authenticated" ||
     (provider.auth.status === "unknown" && state?.phase === "succeeded");
-  const isDiscovering =
-    provider.driver === "acpRegistry" &&
-    !active &&
-    !signedIn &&
-    !auth.error &&
-    state?.methods === undefined;
-  const needsExternalSetup =
-    !active &&
-    !signedIn &&
-    (provider.setup?.canAuthenticate === false ||
-      (provider.driver === "acpRegistry" && state?.methods?.length === 0));
+  const needsExternalSetup = !active && !signedIn && provider.setup?.canAuthenticate === false;
   const url =
     interaction?.type === "browser" || interaction?.type === "deviceCode"
       ? interaction.url
       : state?.authorizationUrl;
-  const disabled = pending || auth.error !== null || isDiscovering;
+  const disabled = pending || auth.error !== null;
   async function run(command: () => Promise<AtomCommandResult<unknown, unknown>>) {
     if (pendingRef.current) return false;
     pendingRef.current = true;
@@ -253,15 +241,13 @@ function ProviderAccount({
         ? gt("Turned off")
         : signedIn
           ? gt("Signed in")
-          : isDiscovering
-            ? gt("Discovering sign-in methods…")
-            : needsExternalSetup
-              ? gt("No in-app sign-in advertised. Follow the provider's docs to finish setup.")
-              : !provider.installed
-                ? gt("Not installed")
-                : usesCredentials
-                  ? gt("Connect to load models")
-                  : gt("Not signed in");
+          : needsExternalSetup
+            ? gt("No in-app sign-in advertised. Follow the provider's docs to finish setup.")
+            : !provider.installed
+              ? gt("Not installed")
+              : usesCredentials
+                ? gt("Connect to load models")
+                : gt("Not signed in");
   // A provider with several sign-in methods picks one from a menu on the same control.
   const methodActions: MenuAction[] = methods.map((method) => ({
     id: `method:${method.id}`,

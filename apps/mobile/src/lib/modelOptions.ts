@@ -343,20 +343,9 @@ export function buildModelOptions(
     if (groupKey) return provider.continuation?.groupKey === groupKey;
     return provider.driver !== "antigravity";
   };
-  const registryAgentId = (instanceId: ModelSelection["instanceId"]) => {
-    const configValue = config?.settings?.providerInstances[instanceId]?.config;
-    if (configValue === null || typeof configValue !== "object") return undefined;
-    const agentId = "agentId" in configValue ? configValue.agentId : undefined;
-    return "source" in configValue && configValue.source === "local"
-      ? undefined
-      : typeof agentId === "string"
-        ? agentId.trim() || undefined
-        : undefined;
-  };
   const badgeEntries = (config?.providers ?? []).map((provider) => ({
     driverKind: provider.driver,
     enabled: provider.enabled,
-    acpRegistryAgentId: registryAgentId(provider.instanceId),
   }));
   const providerBadgeFor = (instanceId: ModelSelection["instanceId"]) => {
     const snapshot = config?.providers.find((provider) => provider.instanceId === instanceId);
@@ -377,7 +366,6 @@ export function buildModelOptions(
         {
           driverKind: driver,
           accentColor,
-          acpRegistryAgentId: registryAgentId(instanceId),
           enabled: snapshot?.enabled ?? instance?.enabled ?? false,
         },
         badgeEntries,

@@ -332,18 +332,17 @@ describe("threadListV2RowAccessibilityLabel", () => {
     statusLabel: undefined,
     timeLabel: "5m",
     snoozeWakeLabel: undefined,
-    providerNameLabel: "Codex",
     hasQueuedMessages: false,
     regeneratingTitle: false,
   } as const;
 
   it("speaks the status or time the row shows beside its title", () => {
     expect(threadListV2RowAccessibilityLabel({ ...row, statusLabel: "Approval" })).toBe(
-      "Fix login, Approval, Codex",
+      "Fix login, Approval",
     );
-    expect(threadListV2RowAccessibilityLabel(row)).toBe("Fix login, 5m, Codex");
+    expect(threadListV2RowAccessibilityLabel(row)).toBe("Fix login, 5m");
     expect(threadListV2RowAccessibilityLabel({ ...row, woke: true, statusLabel: "Done" })).toBe(
-      "Fix login, Woke, Codex",
+      "Fix login, Woke",
     );
     expect(
       threadListV2RowAccessibilityLabel({
@@ -352,7 +351,7 @@ describe("threadListV2RowAccessibilityLabel", () => {
         statusLabel: "Failed",
         snoozeWakeLabel: "in 2h",
       }),
-    ).toBe("Fix login, in 2h, Codex");
+    ).toBe("Fix login, in 2h");
   });
 });
 

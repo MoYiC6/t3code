@@ -313,46 +313,6 @@ describe("mobile model options", () => {
     ).toBe(false);
   });
 
-  it("only badges ACP accounts that share the same agent", () => {
-    const config = {
-      settings: {
-        ...DEFAULT_SERVER_SETTINGS,
-        providerInstances: {
-          acp_one: { driver: "acpRegistry", enabled: true, config: { agentId: "one" } },
-          acp_two: { driver: "acpRegistry", enabled: true, config: { agentId: "two" } },
-        },
-      },
-      providers: ["acp_one", "acp_two"].map((instanceId) => ({
-        instanceId,
-        driver: "acpRegistry",
-        enabled: true,
-        installed: true,
-        auth: { status: "authenticated" },
-        models: [{ slug: "test", name: "Test", capabilities: null }],
-      })),
-    } as unknown as ServerConfig;
-    expect(
-      buildModelOptions(config, null, undefined, null).map(
-        (option) => option.providerBadge?.showBadge,
-      ),
-    ).toEqual([false, false]);
-    const shared = {
-      ...config,
-      settings: {
-        ...config.settings,
-        providerInstances: {
-          ...config.settings.providerInstances,
-          acp_two: config.settings.providerInstances[ProviderInstanceId.make("acp_one")]!,
-        },
-      },
-    };
-    expect(
-      buildModelOptions(shared, null, undefined, null).map(
-        (option) => option.providerBadge?.showBadge,
-      ),
-    ).toEqual([true, true]);
-  });
-
   it.each(["disabled", "unavailable", "missing"] as const)(
     "retains the selected %s provider's fallback in a filtered catalog",
     (state) => {
