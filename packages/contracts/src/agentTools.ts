@@ -133,18 +133,6 @@ export interface ResolvedMcpServer {
   readonly transport: McpServerTransport;
 }
 
-/** Variables as a provider needs them; a redacted value that never materialized is dropped. */
-export function mcpServerVariableRecord(
-  variables: ReadonlyArray<McpServerVariable>,
-): Record<string, string> {
-  const record: Record<string, string> = {};
-  for (const variable of variables) {
-    if (variable.valueRedacted === true && variable.value.length === 0) continue;
-    record[variable.name] = variable.value;
-  }
-  return record;
-}
-
 /** What a row shows for a server: its command line or URL, never a secret. */
 export function mcpServerTransportSummary(transport: McpServerTransport): string {
   return transport.type === "stdio"

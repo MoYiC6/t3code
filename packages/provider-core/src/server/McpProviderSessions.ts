@@ -64,7 +64,7 @@ interface ToolResultState {
 
 const hashText = (text: string) => NodeCrypto.createHash("sha256").update(text).digest("hex");
 
-export const hashToolInput = (input: unknown): string => {
+const hashToolInput = (input: unknown): string => {
   const normalized = Predicate.isObject(input) && !Array.isArray(input) ? input : {};
   return hashText(stableStringify(normalized));
 };

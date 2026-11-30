@@ -17,8 +17,6 @@
       "vite": { "entry": [".github/**/*.test.cjs"] },
       "vitest": { "entry": [".github/**/*.test.cjs"] },
     },
-    // Pi-only build (#1): these drivers are no longer registered; their packages go in Phase 3.
-    "packages/provider-acp-registry": { "ignoreIssues": { "src/server.ts": ["exports"] } },
     "evals": {
       // The grader loads these answers by path, as the server loads a definitions file.
       "entry": ["workflow-authoring/fixtures/*.ts"],
@@ -164,12 +162,6 @@
     "packages/*": {
       // These workspace packages are private to this monorepo.
       "includeEntryExports": true,
-    },
-    "packages/effect-acp": {
-      "includeEntryExports": true,
-      "entry": ["test/fixtures/*.ts"],
-      // Generated upstream protocol definitions are retained as a complete set.
-      "ignoreIssues": { "src/_generated/**": ["exports", "types"] },
     },
     "packages/issue-tracker-linear": {
       // graphqlgen reads its config; the generated operations export every selection's class.
