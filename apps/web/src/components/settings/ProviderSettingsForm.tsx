@@ -13,7 +13,7 @@ import {
   type SecretReference,
 } from "@t3tools/contracts";
 import { msg, T, useGT, useMessages } from "gt-react";
-import { PlusIcon, XIcon } from "lucide-react";
+import { XIcon } from "lucide-react";
 
 import { m, type MessageResolver } from "../../i18n/messages";
 import { cn } from "../../lib/utils";
@@ -268,9 +268,6 @@ export function deriveProviderSettingsFields(
   value?: unknown,
   resolve: MessageResolver = m,
 ): ReadonlyArray<ProviderSettingsFieldModel> {
-  const isLocalAcp =
-    definition.driverKind === "acpRegistry" &&
-    readProviderConfigString(value, "source") === "local";
   const schemaAnnotation = readProviderSettingsFormSchemaAnnotation(definition);
   const orderedKeys = new Map(
     (schemaAnnotation.order ?? []).map((key, index) => [key, index] as const),
@@ -306,7 +303,6 @@ export function deriveProviderSettingsFields(
       ) {
         return [];
       }
-      if (isLocalAcp && key !== "source" && key !== "commandPath") return [];
 
       const annotatedTitle = readFieldAnnotationString(fieldSchema, "title");
       const annotatedDescription = readFieldAnnotationString(fieldSchema, "description");
@@ -315,21 +311,15 @@ export function deriveProviderSettingsFields(
           key,
           control: formAnnotation.control ?? "text",
           label:
-            isLocalAcp && key === "commandPath"
-              ? resolve(msg("Executable"))
-              : annotatedTitle !== undefined
-                ? packageFieldText(annotatedTitle, resolve)
-                : titleizeFieldKey(key),
-          ...(isLocalAcp && key === "commandPath"
-            ? { description: resolve(msg("Executable name or path on this environment.")) }
-            : annotatedDescription !== undefined
-              ? { description: packageFieldText(annotatedDescription, resolve) }
-              : {}),
-          ...(isLocalAcp && key === "commandPath"
-            ? { placeholder: resolve(msg("e.g. dsh")) }
-            : formAnnotation.placeholder !== undefined
-              ? { placeholder: packageFieldText(formAnnotation.placeholder, resolve) }
-              : {}),
+            annotatedTitle !== undefined
+              ? packageFieldText(annotatedTitle, resolve)
+              : titleizeFieldKey(key),
+          ...(annotatedDescription !== undefined
+            ? { description: packageFieldText(annotatedDescription, resolve) }
+            : {}),
+          ...(formAnnotation.placeholder !== undefined
+            ? { placeholder: packageFieldText(formAnnotation.placeholder, resolve) }
+            : {}),
           clearWhenEmpty: formAnnotation.clearWhenEmpty ?? "omit",
           ...(isSecretSetting(fieldSchema) ? { secret: true } : {}),
           ...(acceptsSecretReference(fieldSchema) ? { acceptsSecretReference: true } : {}),
@@ -350,7 +340,6 @@ export function deriveProviderSettingsFields(
     });
 }
 
-let commandArgumentDraftId = 0;
 /**
  * Editable rows seeded from a configured value. `seen` is the value the rows
  * were last reconciled against; `lastPublished` is what the rows last sent to
@@ -379,110 +368,6 @@ export function reconcileRowsDraft<V, R>(
   if (draft.seen === incoming || equal(draft.seen, incoming)) return draft;
   const echo = draft.lastPublished !== undefined && equal(draft.lastPublished, incoming);
   return { rows: echo ? draft.rows : toRows(incoming), seen: incoming, lastPublished: undefined };
-}
-
-const makeCommandArgumentDraftRow = (value: string) => ({
-  id: `provider-argument-${commandArgumentDraftId++}`,
-  value,
-});
-
-const toCommandArgumentRows = (args: ReadonlyArray<string>) =>
-  args.map(makeCommandArgumentDraftRow);
-
-function commandArgumentsEqual(left: ReadonlyArray<string>, right: ReadonlyArray<string>) {
-  return left.length === right.length && left.every((argument, index) => argument === right[index]);
-}
-
-function configuredCommandArgs(value: ProviderSettingsFormProps["value"]) {
-  const configured =
-    value !== null && typeof value === "object"
-      ? (value as Record<string, unknown>).commandArgs
-      : undefined;
-  return Array.isArray(configured)
-    ? configured.filter((argument): argument is string => typeof argument === "string")
-    : [];
-}
-
-function ProviderCommandArguments({
-  value,
-  onChange,
-  managedReason,
-}: Pick<ProviderSettingsFormProps, "value" | "onChange"> & {
-  readonly managedReason: string | undefined;
-}) {
-  const gt = useGT();
-  const args = configuredCommandArgs(value);
-  const [storedDraft, setDraft] = useState(() => seedRowsDraft(args, toCommandArgumentRows));
-  const draft = reconcileRowsDraft(storedDraft, args, commandArgumentsEqual, toCommandArgumentRows);
-  if (draft !== storedDraft) setDraft(draft);
-  const rows = draft.rows;
-
-  const updateArguments = (nextRows: typeof rows) => {
-    const next = nextRows.map((row) => row.value);
-    setDraft({ rows: nextRows, seen: draft.seen, lastPublished: next });
-    const config =
-      value !== null && typeof value === "object" ? { ...(value as Record<string, unknown>) } : {};
-    onChange({ ...config, commandArgs: next });
-  };
-
-  return (
-    <SettingsRow
-      title={gt("Arguments")}
-      description={gt("One literal argument per row, in launch order.")}
-      managed={managedReason}
-      control={
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          onClick={() => updateArguments([...rows, makeCommandArgumentDraftRow("")])}
-        >
-          <PlusIcon />
-          <T>Add argument</T>
-        </Button>
-      }
-    >
-      {rows.length > 0 ? (
-        <div className="mt-3 min-w-0 space-y-2 pb-2">
-          {rows.map((argument, index) =>
-            managedReason !== undefined ? (
-              <code key={argument.id} className="block min-w-0 truncate text-xs">
-                {argument.value}
-              </code>
-            ) : (
-              <div key={argument.id} className="flex min-w-0 items-center gap-1.5">
-                <DraftInput
-                  size="sm"
-                  font="mono"
-                  value={argument.value}
-                  onCommit={(next) =>
-                    updateArguments(
-                      rows.map((current) =>
-                        current.id === argument.id ? { ...current, value: next } : current,
-                      ),
-                    )
-                  }
-                  aria-label={gt("Argument {number}", { number: index + 1 })}
-                  spellCheck={false}
-                />
-                <Button
-                  type="button"
-                  size="icon-micro"
-                  variant="ghost-destructive"
-                  onClick={() =>
-                    updateArguments(rows.filter((current) => current.id !== argument.id))
-                  }
-                  aria-label={gt("Remove argument {number}", { number: index + 1 })}
-                >
-                  <XIcon />
-                </Button>
-              </div>
-            ),
-          )}
-        </div>
-      ) : null}
-    </SettingsRow>
-  );
 }
 
 function readProviderConfigString(config: unknown, key: string): string {
@@ -923,10 +808,6 @@ export function ProviderSettingsForm({
 }: ProviderSettingsFormProps) {
   const resolve = useMessages();
   const fields = deriveProviderSettingsFields(definition, value ?? {}, resolve);
-  const isLocalAcp =
-    definition.driverKind === "acpRegistry" &&
-    readProviderConfigString(value, "source") === "local";
-
   if (fields.length === 0) {
     return null;
   }
@@ -945,13 +826,6 @@ export function ProviderSettingsForm({
           environmentId={environmentId}
         />
       ))}
-      {isLocalAcp ? (
-        <ProviderCommandArguments
-          value={value}
-          onChange={onChange}
-          managedReason={managed?.keys.has("commandArgs") ? managed.reason : undefined}
-        />
-      ) : null}
     </>
   );
 }

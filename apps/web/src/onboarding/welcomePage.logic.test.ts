@@ -64,11 +64,9 @@ describe("groupWelcomeAgents", () => {
   });
 
   it("uses this computer's settings and keeps agents that failed to load with the found ones", () => {
-    const acpRegistry = ProviderDriverKind.make("acpRegistry");
     const settings: Pick<ServerSettings, "providerInstances" | "projectSettingsOverrides"> = {
       providerInstances: {
         [ProviderInstanceId.make("pi")]: { driver: ProviderDriverKind.make("pi"), enabled: false },
-        [ProviderInstanceId.make("registry")]: { driver: acpRegistry },
       },
       projectSettingsOverrides: {
         [ProjectId.make("project-a")]: {
@@ -96,20 +94,13 @@ describe("groupWelcomeAgents", () => {
             recommendedRange: null,
           },
         }),
-        // An ACP agent that is not prepared looks like one still being checked.
-        provider("Registry", {
-          driver: acpRegistry,
-          installed: false,
-          status: "warning",
-          auth: { status: "unknown" },
-        }),
       ],
       settings,
       nameOf,
       allowAll,
     );
 
-    expect(names(groups.found)).toEqual(["Broken", "Codex", "Registry"]);
+    expect(names(groups.found)).toEqual(["Broken", "Codex"]);
     expect(names(groups.available)).toEqual(["Pi"]);
     expect(groups.readyCount).toBe(0);
     expect(groups.checking).toBe(false);

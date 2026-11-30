@@ -67,17 +67,7 @@ export function ProviderAuthenticationSection({
   const signedIn =
     provider.auth.status === "authenticated" ||
     (provider.auth.status === "unknown" && auth?.phase === "succeeded");
-  const isDiscovering =
-    provider.driver === "acpRegistry" &&
-    !active &&
-    !signedIn &&
-    !query.error &&
-    auth?.methods === undefined;
-  const needsExternalSetup =
-    !active &&
-    !signedIn &&
-    (provider.setup?.canAuthenticate === false ||
-      (provider.driver === "acpRegistry" && auth?.methods?.length === 0));
+  const needsExternalSetup = !active && !signedIn && provider.setup?.canAuthenticate === false;
   const usesCredentials =
     provider.driver === "antigravity" &&
     (provider.auth.type === "gemini-api-key" || provider.auth.type === "agent-platform");
@@ -95,15 +85,13 @@ export function ProviderAuthenticationSection({
             : gt("Finish signing in in your browser.")
     : signedIn
       ? gt("Signed in.")
-      : isDiscovering
-        ? gt("Discovering sign-in methods…")
-        : needsExternalSetup
-          ? gt("No in-app sign-in advertised. Follow the provider's docs to finish setup.")
-          : usesCredentials
-            ? gt("Connect on {environment} to load models.", { environment: environmentLabel })
-            : gt("Sign in on {environment}.", { environment: environmentLabel });
+      : needsExternalSetup
+        ? gt("No in-app sign-in advertised. Follow the provider's docs to finish setup.")
+        : usesCredentials
+          ? gt("Connect on {environment} to load models.", { environment: environmentLabel })
+          : gt("Sign in on {environment}.", { environment: environmentLabel });
   const statusMessage = auth?.phase === "failed" ? auth.message : null;
-  const disabled = readOnly || pending || query.error !== null || isDiscovering;
+  const disabled = readOnly || pending || query.error !== null;
   const draftId = `${auth?.flowId ?? ""}:${interaction?.id ?? ""}`;
   const values = draft.id === draftId ? draft.values : {};
   const url =

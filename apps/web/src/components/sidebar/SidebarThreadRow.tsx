@@ -150,14 +150,7 @@ import { useThreadIntentPrefetch } from "./useThreadIntentPrefetch";
 // environment's map, and every memoized row, stable across them.
 export type SidebarProviderEntry = Pick<
   ProviderInstanceEntry,
-  | "instanceId"
-  | "driverKind"
-  | "enabled"
-  | "displayName"
-  | "accentColor"
-  | "acpRegistryAgentId"
-  | "acpRegistryIconUrl"
-  | "models"
+  "instanceId" | "driverKind" | "enabled" | "displayName" | "accentColor" | "models"
 >;
 function compactSidebarTimeLabel(timestamp: string, nowMs: number, resolve: MessageResolver) {
   const parts = formatRelativeTime(timestamp, nowMs, resolve);
@@ -250,8 +243,6 @@ function SidebarProviderIcon(props: {
         driverKind={currentEntry.driverKind}
         displayName={currentEntry.displayName}
         accentColor={currentEntry.accentColor}
-        acpRegistryAgentId={currentEntry.acpRegistryAgentId}
-        acpRegistryIconUrl={currentEntry.acpRegistryIconUrl}
         showBadge={showInstanceBadge}
         size="compact"
         iconClassName="opacity-60"
@@ -356,8 +347,6 @@ function SidebarThreadTooltip({
                 providerEntry?.displayName ?? thread.runtime?.providerName ?? modelInstanceId
               }
               accentColor={providerEntry?.accentColor}
-              acpRegistryAgentId={providerEntry?.acpRegistryAgentId}
-              acpRegistryIconUrl={providerEntry?.acpRegistryIconUrl}
               showBadge={showInstanceBadge && providerEntry?.accentColor !== undefined}
               badgeContent="none"
               badgeClassName="h-2 min-w-2 px-0"

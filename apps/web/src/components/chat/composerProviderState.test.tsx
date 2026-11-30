@@ -160,12 +160,6 @@ describe("getComposerProviderState", () => {
       catalogModel: "default",
       options: selections(["thinking", "high"]),
     },
-    {
-      driver: "acpRegistry",
-      model: "gateway/chosen-model",
-      catalogModel: "default",
-      options: selections(["reasoning", "high"]),
-    },
   ])(
     "preserves explicit $driver options when the selected model is absent from the catalog",
     ({ driver, model, catalogModel, options }) => {

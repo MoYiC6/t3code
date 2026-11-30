@@ -20,7 +20,6 @@ const RUNTIME_MODEL_CATALOG_DRIVERS: ReadonlySet<string> = new Set([
   "antigravity",
   "cursor",
   "pi",
-  "acpRegistry",
 ]);
 
 // These drivers discover models at runtime, so a refresh can briefly omit a model the user chose.
@@ -33,10 +32,7 @@ export function isRuntimeModelDefaultAlias(
   provider: ProviderDriverKind,
   model: string | null | undefined,
 ): boolean {
-  return (
-    (provider === "antigravity" || provider === "acpRegistry") &&
-    model === DEFAULT_MODEL_BY_PROVIDER[provider]
-  );
+  return provider === "antigravity" && model === DEFAULT_MODEL_BY_PROVIDER[provider];
 }
 
 // Antigravity lists its default model only as an alias, which a slug lookup would call missing.

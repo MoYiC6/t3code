@@ -400,11 +400,6 @@ describe("instance-scoped model selection", () => {
       missingModel: "anthropic/claude-sonnet-4",
     },
     {
-      driverName: "acpRegistry",
-      availableModel: "default",
-      missingModel: "gateway/chosen-model",
-    },
-    {
       driverName: "opencode",
       availableModel: "opencode/big-pickle",
       missingModel: "opencode/kimi-k3",
@@ -698,7 +693,6 @@ describe("instance-scoped model selection", () => {
 
   it.each([
     { driver: "antigravity", marker: ANTIGRAVITY_DEFAULT_MODEL, nativeModel: "gemini-3.1-pro" },
-    { driver: "acpRegistry", marker: "default", nativeModel: "agent-model" },
   ])(
     "resolves the $driver default marker without creating an unavailable model",
     ({ driver, marker, nativeModel }) => {

@@ -1263,11 +1263,7 @@ function ProviderInstanceRow({
       readOnly={readOnly}
       canWriteSettings={canWriteSettings}
       setup={
-        mode === "editor" &&
-        !readOnly &&
-        liveProvider &&
-        (liveProvider.setup?.canAuthenticate ||
-          (liveProvider.driver === "acpRegistry" && liveProvider.installed)) ? (
+        mode === "editor" && !readOnly && liveProvider && liveProvider.setup?.canAuthenticate ? (
           <ProviderAuthenticationSection
             key={`${environmentId}:${instanceId}`}
             environmentId={environmentId}
