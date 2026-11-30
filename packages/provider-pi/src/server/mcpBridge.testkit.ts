@@ -83,10 +83,10 @@ export async function loadMcpBridge(
       description: "Discover available providers and models.",
       annotations: { readOnlyHint: true },
     },
-    { name: "delegate_task", description: "Delegate work to another agent." },
+    { name: "t3_thread_send", description: "Send to a thread." },
     {
-      name: "task_status",
-      description: "Check delegated work.",
+      name: "t3_thread_read",
+      description: "Read a thread.",
       annotations: { readOnlyHint: false },
     },
     { name: "preview_snapshot", description: "Inspect the collaborative browser." },

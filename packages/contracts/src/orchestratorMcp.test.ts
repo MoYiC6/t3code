@@ -2,29 +2,15 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Schema from "effect/Schema";
 
 import {
-  OrchestratorMcpDelegateTaskInput,
   OrchestratorMcpDelegateTaskResult,
   OrchestratorMcpThreadWaitResult,
 } from "./orchestratorMcp.ts";
 
-const decodeDelegateTaskInput = Schema.decodeUnknownSync(OrchestratorMcpDelegateTaskInput);
 const decodeDelegateTaskResult = Schema.decodeUnknownSync(OrchestratorMcpDelegateTaskResult);
 const decodeThreadWaitResult = Schema.decodeUnknownSync(OrchestratorMcpThreadWaitResult);
 
 describe("orchestrator MCP contracts", () => {
-  it("decodes cross-provider delegated task requests and durable results", () => {
-    const request = decodeDelegateTaskInput({
-      task: "Inspect the workspace and report the result.",
-      target: {
-        providerInstanceId: "claudeAgent",
-        model: "claude-sonnet-4-6",
-      },
-      mode: "wait",
-      timeoutMs: 5_000,
-      clientRequestId: "delegate-1",
-      runtimeMode: "inherit",
-      interactionMode: "inherit",
-    });
+  it("decodes durable delegated task results", () => {
     const result = decodeDelegateTaskResult({
       taskId: "node-task-1",
       childThreadId: "thread-child-1",
@@ -46,7 +32,6 @@ describe("orchestrator MCP contracts", () => {
       waitTimedOut: false,
     });
 
-    expect(request.target?.providerInstanceId).toBe("claudeAgent");
     expect(result.status).toBe("completed");
     expect(result.summary).toBe("Workspace inspected.");
     expect(result.pendingApproval).toBeNull();

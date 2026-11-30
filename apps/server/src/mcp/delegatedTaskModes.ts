@@ -1,7 +1,6 @@
 import {
   type ModelSelection,
   OrchestratorMcpFailure,
-  type OrchestratorMcpDelegateTaskInput,
   type OrchestratorMcpInteractionMode,
   type OrchestratorMcpRuntimeMode,
   type ProviderInteractionMode,
@@ -127,13 +126,6 @@ export function refuseAgentModePick(input: {
       );
 }
 
-/** `options` without the agent's own mode, for work that starts where only full access may pick one. */
-export const withoutAgentModePicks = (
-  options: ReadonlyArray<ProviderOptionSelection> | undefined,
-  descriptors: ReadonlyArray<ProviderOptionDescriptor>,
-): ReadonlyArray<ProviderOptionSelection> | undefined =>
-  options?.filter((selection) => !isAgentModePick(selection, descriptors));
-
 /** Every option a provider instance advertises, across its models. */
 export const providerOptionDescriptors = (
   provider:
@@ -148,10 +140,3 @@ export const providerOptionDescriptors = (
     | undefined,
 ): ReadonlyArray<ProviderOptionDescriptor> =>
   provider?.models.flatMap((model) => model.capabilities?.optionDescriptors ?? []) ?? [];
-
-/** The task as its child receives it, with the role the caller asked for. */
-export function taskPrompt(input: OrchestratorMcpDelegateTaskInput): string {
-  return input.role === undefined || input.role === "general"
-    ? input.task
-    : `Act as the ${input.role} sub-agent for this task.\n\n${input.task}`;
-}

@@ -6,7 +6,6 @@ import {
   type OrchestrationV2ThreadProjection,
   type OrchestrationV2ThreadShell,
   ProjectId,
-  ProviderDriverKind,
   ProviderInstanceId,
   RunAttemptId,
   RunId,
@@ -29,19 +28,13 @@ import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as SecretRequests from "../secrets/SecretRequests.ts";
-import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
-import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
-import * as RemoteDelegation from "../peer/RemoteDelegation.ts";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import type * as McpInvocationContext from "./McpInvocationContext.ts";
 import * as OrchestratorMcpService from "./OrchestratorMcpService.ts";
 import { liveThreadShell } from "./McpToolAccess.testkit.ts";
 
-const layerOrchestratorService = OrchestratorMcpService.layer.pipe(
-  Layer.provide(Layer.mock(ThreadLaunchService.ThreadLaunchService)({})),
-  Layer.provide(Layer.mock(GitVcsDriver.GitVcsDriver)({})),
-);
+const layerOrchestratorService = OrchestratorMcpService.layer;
 
 const environmentId = EnvironmentId.make("environment-mcp-orchestrator-detail");
 const projectId = ProjectId.make("project-mcp-orchestrator-detail");
@@ -49,10 +42,8 @@ const parentThreadId = ThreadId.make("thread-mcp-orchestrator-parent");
 const childThreadId = ThreadId.make("thread-mcp-orchestrator-child");
 const activeRunId = RunId.make("run-mcp-active");
 const cancelledRunId = RunId.make("run-mcp-cancelled");
-const childRunId = RunId.make("run-mcp-child");
 const taskId = NodeId.make("node-mcp-task-1");
 const now = DateTime.makeUnsafe("2026-08-04T12:00:00.000Z");
-const codexDriver = ProviderDriverKind.make("codex");
 
 const customCodexInstanceId = ProviderInstanceId.make("codex-custom-workspace");
 const parentInstanceId = ProviderInstanceId.make("codex");
@@ -229,7 +220,6 @@ it("readThread preserves caller access errors and prefers activity-run status ov
         } satisfies Partial<ProviderRegistry.ProviderRegistry["Service"]>),
         Layer.mock(ProjectService.ProjectService)({}),
         Layer.mock(SecretRequests.SecretRequests)({}),
-        Layer.mock(RemoteDelegation.RemoteDelegation)({}),
         Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({
           list: () => Effect.succeed([]),
         } satisfies Partial<ProviderAdapterRegistry.ProviderAdapterRegistryV2["Service"]>),
@@ -379,7 +369,6 @@ it("readThread pages cut-off text without splitting an emoji across pages", asyn
         } satisfies Partial<ProviderRegistry.ProviderRegistry["Service"]>),
         Layer.mock(ProjectService.ProjectService)({}),
         Layer.mock(SecretRequests.SecretRequests)({}),
-        Layer.mock(RemoteDelegation.RemoteDelegation)({}),
         Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({
           list: () => Effect.succeed([]),
         } satisfies Partial<ProviderAdapterRegistry.ProviderAdapterRegistryV2["Service"]>),
@@ -523,7 +512,6 @@ it("readThread includes completed user input answers in activity text", async ()
         Layer.mock(ProviderRegistry.ProviderRegistry)({ getProviders: Effect.succeed([]) }),
         Layer.mock(ProjectService.ProjectService)({}),
         Layer.mock(SecretRequests.SecretRequests)({}),
-        Layer.mock(RemoteDelegation.RemoteDelegation)({}),
         Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({
           list: () => Effect.succeed([]),
         } satisfies Partial<ProviderAdapterRegistry.ProviderAdapterRegistryV2["Service"]>),
@@ -684,7 +672,6 @@ it("readThread does not attribute the /compact T3 Code sends before a stale send
         } satisfies Partial<ProviderRegistry.ProviderRegistry["Service"]>),
         Layer.mock(ProjectService.ProjectService)({}),
         Layer.mock(SecretRequests.SecretRequests)({}),
-        Layer.mock(RemoteDelegation.RemoteDelegation)({}),
         Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({
           list: () => Effect.succeed([]),
         } satisfies Partial<ProviderAdapterRegistry.ProviderAdapterRegistryV2["Service"]>),
@@ -764,7 +751,6 @@ it("readThread returns the newest items that fit the response budget", async () 
         } satisfies Partial<ProviderRegistry.ProviderRegistry["Service"]>),
         Layer.mock(ProjectService.ProjectService)({}),
         Layer.mock(SecretRequests.SecretRequests)({}),
-        Layer.mock(RemoteDelegation.RemoteDelegation)({}),
         Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({
           list: () => Effect.succeed([]),
         } satisfies Partial<ProviderAdapterRegistry.ProviderAdapterRegistryV2["Service"]>),
@@ -895,7 +881,6 @@ it("readThread keeps an activity page within an MCP client's output limit and pa
         } satisfies Partial<ProviderRegistry.ProviderRegistry["Service"]>),
         Layer.mock(ProjectService.ProjectService)({}),
         Layer.mock(SecretRequests.SecretRequests)({}),
-        Layer.mock(RemoteDelegation.RemoteDelegation)({}),
         Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({
           list: () => Effect.succeed([]),
         } satisfies Partial<ProviderAdapterRegistry.ProviderAdapterRegistryV2["Service"]>),
@@ -953,124 +938,6 @@ it("readThread keeps an activity page within an MCP client's output limit and pa
       maxCharsPerItem: 50_000,
     });
     expect(underHugeTitle.items[0]?.text?.length).toBeGreaterThan(1_000);
-  }).pipe(Effect.provide(layer), Effect.runPromise);
-});
-
-it("taskStatus returns task.providerInstanceId rather than the driver kind", async () => {
-  const parentProjection = {
-    thread: baseThread({
-      threadId: parentThreadId,
-      title: "Parent",
-      instanceId: parentInstanceId,
-      model: "gpt-5.4",
-    }),
-    runs: [makeRun({ id: activeRunId, ordinal: 1, status: "running" })],
-    visibleTurnItems: [],
-    providerTurns: [],
-    runtimeRequests: [],
-    messages: [],
-    contextTransfers: [],
-    subagents: [
-      {
-        id: taskId,
-        threadId: parentThreadId,
-        runId: activeRunId,
-        parentNodeId: NodeId.make("node-parent"),
-        origin: "app_owned",
-        createdBy: "agent",
-        driver: codexDriver,
-        providerInstanceId: customCodexInstanceId,
-        providerThreadId: null,
-        childThreadId,
-        nativeTaskRef: null,
-        prompt: "Inspect the custom instance.",
-        title: null,
-        model: "gpt-5.4",
-        status: "running",
-        result: null,
-        startedAt: now,
-        completedAt: null,
-        updatedAt: now,
-      },
-    ],
-    updatedAt: now,
-  } as unknown as OrchestrationV2ThreadProjection;
-
-  const childProjection = {
-    thread: {
-      ...baseThread({
-        threadId: childThreadId,
-        title: "Child",
-        instanceId: customCodexInstanceId,
-        model: "gpt-5.4",
-      }),
-      lineage: {
-        parentThreadId,
-        relationshipToParent: "subagent",
-        rootThreadId: parentThreadId,
-      },
-      createdBy: "agent",
-    },
-    runs: [
-      makeRun({
-        id: childRunId,
-        ordinal: 1,
-        status: "running",
-        instanceId: customCodexInstanceId,
-      }),
-    ],
-    visibleTurnItems: [],
-    providerTurns: [],
-    runtimeRequests: [],
-    messages: [],
-    contextTransfers: [
-      {
-        type: "subagent_spawn",
-        sourceThreadId: parentThreadId,
-        targetThreadId: childThreadId,
-        targetRunId: childRunId,
-      },
-    ],
-    subagents: [],
-    providerThreads: [],
-    updatedAt: now,
-  } as unknown as OrchestrationV2ThreadProjection;
-
-  const layer = layerOrchestratorService.pipe(
-    Layer.provide(
-      Layer.mergeAll(
-        Layer.mock(ThreadManagementService.ThreadManagementService)({
-          getTimelinePage: () =>
-            Effect.succeed({ items: [], totalItems: 0, hasMore: false, hasEarlier: false }),
-          getThreadRecords: (threadId) => {
-            if (threadId === parentThreadId) return Effect.succeed(parentProjection);
-            if (threadId === childThreadId) return Effect.succeed(childProjection);
-            return Effect.die(`unexpected thread ${threadId}`);
-          },
-        } satisfies Partial<ThreadManagementService.ThreadManagementService["Service"]>),
-        ServerSettings.layerTest(),
-        Layer.mock(ProviderRegistry.ProviderRegistry)({
-          getProviders: Effect.succeed([]),
-        } satisfies Partial<ProviderRegistry.ProviderRegistry["Service"]>),
-        Layer.mock(ProjectService.ProjectService)({}),
-        Layer.mock(SecretRequests.SecretRequests)({}),
-        Layer.mock(RemoteDelegation.RemoteDelegation)({}),
-        Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({
-          list: () => Effect.succeed([]),
-        } satisfies Partial<ProviderAdapterRegistry.ProviderAdapterRegistryV2["Service"]>),
-        NodeCrypto.layer,
-      ),
-    ),
-  );
-
-  await Effect.gen(function* () {
-    const service = yield* OrchestratorMcpService.OrchestratorMcpService;
-    const result = yield* service.taskStatus(makeScope(), taskId);
-    expect(result.providerInstanceId).toBe(customCodexInstanceId);
-    expect(result.providerInstanceId).not.toBe(ProviderInstanceId.make(String(codexDriver)));
-    expect(result.status).toBe("running");
-    expect(result.taskId).toBe(taskId);
-    expect(result.childThreadId).toBe(childThreadId);
   }).pipe(Effect.provide(layer), Effect.runPromise);
 });
 
@@ -1183,7 +1050,6 @@ it("readThread and sendToThread reach threads in other projects", async () => {
         } satisfies Partial<ProviderRegistry.ProviderRegistry["Service"]>),
         Layer.mock(ProjectService.ProjectService)({}),
         Layer.mock(SecretRequests.SecretRequests)({}),
-        Layer.mock(RemoteDelegation.RemoteDelegation)({}),
         Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({
           list: () => Effect.succeed([]),
         } satisfies Partial<ProviderAdapterRegistry.ProviderAdapterRegistryV2["Service"]>),
@@ -1232,10 +1098,6 @@ it("readThread and sendToThread reach threads in other projects", async () => {
       message: "background",
     });
     expect(backgroundSent.threadId).toBe(foreignThreadId);
-    const delegate = yield* service
-      .delegateTask(makeScope(), { task: "requires a run" })
-      .pipe(Effect.flip);
-    expect(delegate.code).toBe("parent_not_active");
     const create = yield* service
       .createThreads(makeScope(), { threads: [{ prompt: "requires a run" }] })
       .pipe(Effect.flip);
@@ -1342,7 +1204,6 @@ it("requestSecret saves a pasted value to a file without opening a card", async 
               return file;
             }),
         }),
-        Layer.mock(RemoteDelegation.RemoteDelegation)({}),
         Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({}),
         NodeCrypto.layer,
       ),
@@ -1443,7 +1304,6 @@ it("requestSecret returns the unsaved note for a declined, cancelled or timed-ou
           } satisfies Partial<ProviderRegistry.ProviderRegistry["Service"]>),
           Layer.mock(ProjectService.ProjectService)({}),
           Layer.mock(SecretRequests.SecretRequests)({}),
-          Layer.mock(RemoteDelegation.RemoteDelegation)({}),
           Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({}),
           NodeCrypto.layer,
         ),
@@ -1545,7 +1405,6 @@ it("requestSecret cancels its card when a steering restart supersedes the reques
         } satisfies Partial<ProviderRegistry.ProviderRegistry["Service"]>),
         Layer.mock(ProjectService.ProjectService)({}),
         Layer.mock(SecretRequests.SecretRequests)({}),
-        Layer.mock(RemoteDelegation.RemoteDelegation)({}),
         Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({}),
         NodeCrypto.layer,
       ),
@@ -1619,7 +1478,6 @@ it("requestSecret closes its card when the call is aborted while the card is bei
           } satisfies Partial<ProviderRegistry.ProviderRegistry["Service"]>),
           Layer.mock(ProjectService.ProjectService)({}),
           Layer.mock(SecretRequests.SecretRequests)({}),
-          Layer.mock(RemoteDelegation.RemoteDelegation)({}),
           Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({}),
           NodeCrypto.layer,
         ),
@@ -1696,7 +1554,6 @@ it("requestSecret delivers a fields card as one file per field", async () => {
         Layer.mock(SecretRequests.SecretRequests)({
           saveToFile: () => Effect.succeed({ files }),
         }),
-        Layer.mock(RemoteDelegation.RemoteDelegation)({}),
         Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({}),
         NodeCrypto.layer,
       ),

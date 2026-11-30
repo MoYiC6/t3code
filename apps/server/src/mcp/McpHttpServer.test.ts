@@ -306,7 +306,6 @@ it.effect("rejects a metadata-only response when the screenshot is saved", () =>
 
 const layerRecordingTools = (calls: Array<unknown>) => {
   const RecordingToolkit = Toolkit.make(
-    OrchestratorToolkit.tools.delegate_task,
     OrchestratorToolkit.tools.t3_thread_list,
     OrchestratorToolkit.tools.t3_thread_read,
     OrchestratorToolkit.tools.t3_thread_wait,
@@ -326,7 +325,6 @@ const layerRecordingTools = (calls: Array<unknown>) => {
   return McpHttpServer.toolkitRegistration(
     RecordingToolkit,
     McpToolAccess.toLayer(RecordingToolkit, {
-      delegate_task: record,
       t3_thread_list: record,
       t3_thread_read: record,
       t3_thread_wait: record,
@@ -696,42 +694,11 @@ it.effect("decodes null optional arguments the way it decodes omitted ones", () 
     const thread = { threadId: "thread-null-arguments" };
     yield* callTool("t3_thread_read", thread);
     yield* callTool("t3_thread_read", { ...thread, afterPosition: null, view: null });
-    yield* callTool("delegate_task", { task: "Inspect", target: {} });
-    yield* callTool("delegate_task", { task: "Inspect", title: null, target: { model: null } });
     yield* callTool("t3_project_update", { projectId: "project-1", projectIcon: null });
 
-    expect(calls).toHaveLength(5);
+    expect(calls).toHaveLength(3);
     expect(calls[1]).toEqual(calls[0]);
-    expect(calls[3]).toEqual(calls[2]);
-    expect(calls[4]).toStrictEqual({ projectId: "project-1", projectIcon: null });
-  }).pipe(Effect.provide(layerRecordingTools(calls)));
-});
-
-it.effect("decodes a JSON-stringified delegate target as the same object", () => {
-  const calls: Array<unknown> = [];
-  return Effect.gen(function* () {
-    const task = "Inspect";
-    const target = {
-      providerInstanceId: "codex",
-      model: "gpt-6.2-sol",
-      options: { reasoningEffort: "medium" },
-    };
-    yield* callTool("delegate_task", { task, target });
-    yield* callTool("delegate_task", { task, target: JSON.stringify(target) });
-
-    for (const invalidTarget of ["{model:", '{"model":42}']) {
-      const error = yield* Effect.flip(callTool("delegate_task", { task, target: invalidTarget }));
-      expect(error).toBeInstanceOf(McpSchema.InvalidParams);
-    }
-    expect(calls).toHaveLength(2);
-    expect(calls[0]).toEqual({
-      task,
-      target: {
-        ...target,
-        options: [{ id: "reasoningEffort", value: "medium" }],
-      },
-    });
-    expect(calls[1]).toEqual(calls[0]);
+    expect(calls[2]).toStrictEqual({ projectId: "project-1", projectIcon: null });
   }).pipe(Effect.provide(layerRecordingTools(calls)));
 });
 
@@ -836,15 +803,6 @@ it.effect.each(clampedListLimits)(
     }).pipe(Effect.provide(layerRecordingTools(calls)));
   },
 );
-
-it("keeps cross-tool routing out of the delegate_task description", () => {
-  const description = OrchestratorToolkit.tools.delegate_task.description ?? "";
-  expect(description).toContain("Start one child agent with only `task`");
-  // Review rounds, follow-ups, and polling are routed in the system text.
-  expect(description).not.toContain("t3_thread_send");
-  expect(description).not.toContain("Do not poll");
-  expect(description).not.toContain("Prefer native");
-});
 
 it.effect(
   "registers the pull request toolkit and surfaces a missing capability as a tool error",
@@ -2407,7 +2365,7 @@ it.effect("lists optional tools to a deferring client only after tool_search loa
         failureMode: "return",
       });
       const OptionalToolkit = Toolkit.make(
-        tool("delegate_task", "Delegates a task."),
+        tool("orchestrator_capabilities", "Lists providers and models."),
         tool("preview_open", "Opens a browser preview."),
         tool("schedule_task", "Schedules a task."),
         oversizedTool,
@@ -2423,7 +2381,7 @@ it.effect("lists optional tools to a deferring client only after tool_search loa
           McpHttpServer.toolkitRegistration(
             OptionalToolkit,
             McpToolAccess.toLayer(OptionalToolkit, {
-              delegate_task: reads,
+              orchestrator_capabilities: reads,
               preview_open: reads,
               schedule_task: reads,
               oversized_budget_tool: reads,
@@ -2550,14 +2508,18 @@ it.effect("lists optional tools to a deferring client only after tool_search loa
       const deferring = yield* session("deferringToken", "deferred");
       const proxying = yield* session("proxyToken", "deferred-proxy");
       const other = yield* session("otherToken");
-      expect(yield* deferring.listed).toEqual(["delegate_task", "tool_search"]);
-      expect(yield* proxying.listed).toEqual(["delegate_task", "tool_call", "tool_search"]);
+      expect(yield* deferring.listed).toEqual(["orchestrator_capabilities", "tool_search"]);
+      expect(yield* proxying.listed).toEqual([
+        "orchestrator_capabilities",
+        "tool_call",
+        "tool_search",
+      ]);
       expect(yield* other.listed).toEqual([
-        "delegate_task",
         "device_close",
         "device_list",
         "device_open",
         "device_screenshot",
+        "orchestrator_capabilities",
         "oversized_budget_tool",
         "preview_open",
         "schedule_task",
@@ -2572,7 +2534,11 @@ it.effect("lists optional tools to a deferring client only after tool_search loa
       expect(
         (yield* deferring.call("tool_search", { query: "browser" })).result?.structuredContent,
       ).toEqual({ tools: [{ name: "preview_open", description: "Opens a browser preview." }] });
-      expect(yield* deferring.listed).toEqual(["delegate_task", "preview_open", "tool_search"]);
+      expect(yield* deferring.listed).toEqual([
+        "orchestrator_capabilities",
+        "preview_open",
+        "tool_search",
+      ]);
 
       // Proxy deferred mode (Antigravity): returns inputSchema, skips disabled tools and list_changed, keeps fixed list.
       const proxySearchRaw = yield* proxying.callRaw("tool_search", { query: "browser" });
@@ -2587,7 +2553,11 @@ it.effect("lists optional tools to a deferring client only after tool_search loa
           },
         ],
       });
-      expect(yield* proxying.listed).toEqual(["delegate_task", "tool_call", "tool_search"]);
+      expect(yield* proxying.listed).toEqual([
+        "orchestrator_capabilities",
+        "tool_call",
+        "tool_search",
+      ]);
 
       expect(
         (yield* proxying.call("tool_search", { query: "schedule" })).result?.structuredContent,
@@ -2628,10 +2598,10 @@ it.effect("lists optional tools to a deferring client only after tool_search loa
         (yield* proxying.call("tool_call", { name: "schedule_task", arguments: {} })).result
           ?.structuredContent,
       ).toEqual({ ok: true });
-      // Core tools such as delegate_task also work through tool_call if the agent evicts them.
+      // Core tools such as orchestrator_capabilities also work through tool_call if the agent evicts them.
       expect(
-        (yield* proxying.call("tool_call", { name: "delegate_task", arguments: {} })).result
-          ?.structuredContent,
+        (yield* proxying.call("tool_call", { name: "orchestrator_capabilities", arguments: {} }))
+          .result?.structuredContent,
       ).toEqual({ ok: true });
       const imageCall = yield* proxying.call("tool_call", {
         name: "device_screenshot",
@@ -2654,11 +2624,11 @@ it.effect("lists optional tools to a deferring client only after tool_search loa
       expect(badArgs.result?.isError).toBe(true);
       expect(badArgs.result?.content?.[0]?.text).toContain("Expected inputSchema:");
       expect(yield* other.listed).toEqual([
-        "delegate_task",
         "device_close",
         "device_list",
         "device_open",
         "device_screenshot",
+        "orchestrator_capabilities",
         "oversized_budget_tool",
         "preview_open",
         "schedule_task",

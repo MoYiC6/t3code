@@ -3,7 +3,6 @@ import * as Schema from "effect/Schema";
 import { Tool } from "effect/ai";
 
 import { advertisedJsonSchema } from "./advertisedJsonSchema.ts";
-import { OrchestratorToolkit } from "./toolkits/orchestrator/tools.ts";
 import { ProjectToolkit } from "./toolkits/project/tools.ts";
 import { ThreadToolkit } from "./toolkits/thread/tools.ts";
 import { ThemeToolkit } from "./toolkits/theme/tools.ts";
@@ -77,23 +76,7 @@ const advertisedOptions = (
   return node;
 };
 
-const optionObjectMap = {
-  type: "object",
-  additionalProperties: { anyOf: [{ type: "string" }, { type: "boolean" }] },
-};
-
-it("advertises target.options and modelSelection.options as an object map, not an array-or-object union", () => {
-  const delegate = advertisedOptions(OrchestratorToolkit.tools.delegate_task, [
-    "target",
-    "options",
-  ]);
-  expect(delegate).toEqual({
-    description:
-      "Ids vary by provider; see `orchestrator_capabilities`. Given values override inherited. [] or {} clears.",
-    ...optionObjectMap,
-  });
-  expect(delegate).not.toHaveProperty("anyOf");
-
+it("advertises modelSelection.options as an object map, not an array-or-object union", () => {
   for (const tool of [
     ProjectToolkit.tools.t3_thread_launch,
     ThreadToolkit.tools.t3_thread_configure,

@@ -1045,7 +1045,6 @@ const registerHtmlPreview = Effect.fn("McpHttpServer.registerHtmlPreview")(funct
  * steer it, or move context into it. Their events name the receiving agent too.
  */
 const HANDOFF_TOOLS: ReadonlySet<string> = new Set([
-  "delegate_task",
   "create_threads",
   "t3_thread_launch",
   "t3_thread_send",
