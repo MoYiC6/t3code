@@ -4,7 +4,6 @@ import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
-import * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -27,6 +26,37 @@ const OwnershipRecord = Schema.Struct({
   processes: Schema.Array(Schema.Struct({ ...ProcessIdentity.fields, pgid: Schema.Int })),
 });
 const decodeRecord = Schema.decodeUnknownSync(Schema.fromJsonString(OwnershipRecord));
+
+/** A Linux process from `/proc/<pid>/stat`; zombies keep their pid and starttime until reaped. */
+export function readLinuxProcess(pid: number):
+  | {
+      readonly pid: number;
+      readonly ppid: number;
+      readonly pgid: number;
+      readonly startTime: string;
+      readonly zombie: boolean;
+    }
+  | undefined {
+  try {
+    const stat = NodeFS.readFileSync(`/proc/${pid}/stat`, "utf8");
+    const commandEnd = stat.lastIndexOf(")");
+    if (commandEnd < 0) return undefined;
+    // After comm: state, ppid, pgrp, … starttime (field 22, index 19).
+    const fields = stat
+      .slice(commandEnd + 2)
+      .trim()
+      .split(/\s+/);
+    const ppid = Number(fields[1]);
+    const pgid = Number(fields[2]);
+    const startTime = fields[19];
+    if (!Number.isSafeInteger(ppid) || !Number.isSafeInteger(pgid) || startTime === undefined) {
+      return undefined;
+    }
+    return { pid, ppid, pgid, startTime, zombie: fields[0] === "Z" };
+  } catch {
+    return undefined;
+  }
+}
 
 // A concurrent exit can remove the record. Incomplete/unknown records never authorize a signal.
 const readRecord = (recordPath: string) => {
@@ -51,18 +81,16 @@ const make = Effect.gen(function* () {
   const directory = NodePath.join(stateDir, "provider-processes");
   const hostname = NodeOS.hostname();
   const boot = NodeFS.readFileSync("/proc/sys/kernel/random/boot_id", "utf8").trim();
-  const controller = AcpSessionRuntime.makePosixProcessTreeController(platform);
   const identity = (pid: number) => {
-    const observed = controller.identity(pid);
-    if (observed === undefined || AcpSessionRuntime.posixProcessIsZombie(observed))
-      return undefined;
+    const observed = readLinuxProcess(pid);
+    if (observed === undefined || observed.zombie) return undefined;
     return { ...observed, startTime: `${boot}:${observed.startTime}` };
   };
   const matches = (expected: typeof ProcessIdentity.Type) =>
     identity(expected.pid)?.startTime === expected.startTime;
   const kill = (survivor: typeof ProcessIdentity.Type) => {
     try {
-      controller.signalProcess(survivor.pid, "SIGKILL");
+      process.kill(survivor.pid, "SIGKILL");
     } catch {}
   };
   const owner = identity(process.pid);
@@ -109,7 +137,7 @@ const make = Effect.gen(function* () {
     for (const survivor of record.processes) {
       if (survivor.pid === process.pid || !matches(survivor)) continue;
       // Never infer ownership from argv, executable names, or group membership.
-      // As in the ACP controller, starttime blocks reuse between observations.
+      // Starttime blocks pid reuse between observations.
       // Node has no pidfd_send_signal, so the final read-to-signal race remains.
       kill(survivor);
       for (let attempt = 0; matches(survivor) && !survived; attempt++) {
