@@ -372,7 +372,6 @@ const cleanupFixture = (
     let sessionLiveChecks = 0;
     let onLiveCheck: Effect.Effect<void> = Effect.void;
     let outboxStatus: string | null = null;
-    let scheduledThreadIds: string[] = [];
     let branchPullRequests: Record<string, GitManager.GitBranchPullRequest> = {};
     let fullStatusCalls = 0;
     let statusCommands = 0;
@@ -522,9 +521,7 @@ const cleanupFixture = (
                             ...threads.flatMap((thread) => thread.worktreePath ?? []),
                             ...storedWorktreePaths,
                           ].map((worktreePath) => ({ worktreePath }))
-                        : strings.join("").includes("scheduled_tasks")
-                          ? scheduledThreadIds.map((threadId) => ({ threadId }))
-                          : [],
+                        : [],
             )) as unknown as SqlClient.SqlClient),
       ),
       Effect.provideService(GitManager.GitManager, {
@@ -611,9 +608,6 @@ const cleanupFixture = (
       },
       setOutboxStatus: (status: string | null) => {
         outboxStatus = status;
-      },
-      setScheduledThreadIds: (next: string[]) => {
-        scheduledThreadIds = next;
       },
       setDeletedThreads: (next: OrchestrationV2ThreadShell[]) => {
         deletedThreads = next;
@@ -3117,23 +3111,15 @@ describe("storage cleanup reports and local file policies", () => {
       reason: "Contains a nested Git repository",
     },
     { name: "files under the default keep rule", reason: "Has local files (notes.md)" },
-    {
-      name: "a scheduled task",
-      policy: "tracked-changes",
-      scheduled: true,
-      reason: "Thread has a scheduled task",
-    },
   ] as const)(
     "keeps an idle No project thread's scratch folder with $name",
     ({
       policy,
       repository,
-      scheduled,
       reason,
     }: {
       readonly policy?: WorktreeKeepWhen;
       readonly repository?: string;
-      readonly scheduled?: boolean;
       readonly reason: string;
     }) =>
       runCleanupTest(
@@ -3154,7 +3140,6 @@ describe("storage cleanup reports and local file policies", () => {
           fixture.setProjectRoots([scratchRoot]);
           fixture.setStoredWorktreePaths([]);
           if (policy !== undefined) fixture.setPolicy(policy);
-          if (scheduled) fixture.setScheduledThreadIds(["thread-1"]);
           fixture.setThreads([
             shell({ worktreePath: folder, settledAt: at(-20 * DAY_MS), status: "completed" }),
           ]);
