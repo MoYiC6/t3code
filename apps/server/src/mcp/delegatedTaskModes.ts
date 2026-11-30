@@ -9,7 +9,6 @@ import {
   type ProviderOptionSelection,
   type RuntimeMode,
 } from "@t3tools/contracts";
-import { ACP_SESSION_MODE_OPTION_ID } from "@t3tools/provider-acp/server/sessionConfig";
 import * as Effect from "effect/Effect";
 
 /** How much a runtime mode allows, narrowest first. */
@@ -90,13 +89,15 @@ export function resolveInteractionMode(
     : Effect.succeed(resolved);
 }
 
+// The synthetic mode id ACP agents took; older threads and callers can still send it.
+const SYNTHETIC_SESSION_MODE_OPTION_ID = "_t3/session-mode";
+
 /** True for the option that sets an agent's own session mode. */
 const isAgentModePick = (
   selection: ProviderOptionSelection,
   descriptors: ReadonlyArray<ProviderOptionDescriptor>,
 ) =>
-  // The adapter applies the synthetic mode id whether or not the probe advertised it.
-  selection.id === ACP_SESSION_MODE_OPTION_ID ||
+  selection.id === SYNTHETIC_SESSION_MODE_OPTION_ID ||
   descriptors.some((descriptor) => descriptor.id === selection.id && descriptor.role === "mode");
 
 /**
