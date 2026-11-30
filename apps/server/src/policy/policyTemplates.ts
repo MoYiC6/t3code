@@ -140,7 +140,7 @@ const policies = (): ReadonlyArray<Policy> => [
       list: "AllowedDrivers" as const,
       name: driver,
       label,
-      defaultChecked: driver === "codex" || driver === "claudeAgent",
+      defaultChecked: false,
     })),
   },
   {
@@ -176,7 +176,7 @@ const policies = (): ReadonlyArray<Policy> => [
   {
     id: "ProviderInstances",
     title: "Provider settings (JSON)",
-    help: 'Fields set on every instance of a provider, as the "limits.providers.instances" object of a T3 Code policy: environment variables, binaryPath, launchArgs.\n\nExample: {"claudeAgent": {"locked": true, "environment": [{"name": "CLAUDE_CODE_USE_BEDROCK", "value": "1"}]}}\n\nEvery user on the machine can read this value, so do not put credentials in it.',
+    help: 'Fields set on every instance of a provider, as the "limits.providers.instances" object of a T3 Code policy: environment variables, binaryPath, launchArgs.\n\nExample: {"pi": {"locked": true, "environment": [{"name": "HTTPS_PROXY", "value": "http://proxy.example.com:8080"}]}}\n\nEvery user on the machine can read this value, so do not put credentials in it.',
     elements: [
       { kind: "text", name: "ProviderInstances", label: "Provider settings JSON", json: true },
     ],

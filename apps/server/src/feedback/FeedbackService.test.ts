@@ -118,7 +118,6 @@ it("says so when the report asks for more turns than a trace can hold", () => {
       withText: true,
       sensitive: [],
       t3Tools: [],
-      driverOf: () => undefined,
       submittingRunId: many.at(-1)!.id,
     });
   expect(trace(100)).toMatchObject({ turns: 80, textTurns: 80, truncated: true });
@@ -589,7 +588,7 @@ it.effect("a card holds the outline and the conversation, and sends the one the 
       expect(outline.entries.filter((entry) => entry.turn === 5 && entry.type === "tool")).toEqual([
         { turn: 5, type: "tool", tool: "t3_thread_read", outcome: "error", durationMs: 1_500 },
         { turn: 5, type: "tool", tool: "mcp", outcome: "ok" },
-        { turn: 5, type: "tool", tool: "Read", outcome: "ok" },
+        { turn: 5, type: "tool", tool: "mcp", outcome: "ok" },
         { turn: 5, type: "tool", tool: "shell", outcome: "error" },
         { turn: 5, type: "tool", tool: "t3_thread_read", outcome: "unfinished" },
         { turn: 5, type: "tool", tool: "t3_feedback", outcome: "error" },

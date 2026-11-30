@@ -3203,31 +3203,6 @@ const goalHarness = Effect.fn("goalHarness")(function* (name: string, nativeGoal
   return { ...harness, send, read };
 });
 
-it.effect.each([undefined, false, true])(
-  "goal dispatch stops the active turn only with native support: %s",
-  (nativeGoals) =>
-    Effect.gen(function* () {
-      const { steered, layer, startFirstTurn, send, read } = yield* goalHarness(
-        "goal-steer",
-        nativeGoals,
-      );
-      yield* Effect.gen(function* () {
-        const worker = yield* EffectWorker.OrchestrationEffectWorkerV2;
-        const threadId = yield* startFirstTurn;
-        yield* send("queued", "queued", "queue");
-        yield* send("goal", "/goal all tests pass", "auto");
-        yield* worker.drain();
-
-        assert.deepEqual(steered, []);
-        assert.deepEqual(yield* read(threadId), {
-          queue: nativeGoals === false ? ["queued", "/goal all tests pass"] : ["queued"],
-          started: nativeGoals === false ? ["first"] : ["first", "/goal all tests pass"],
-          stopRequested: nativeGoals !== false,
-        });
-      }).pipe(Effect.provide(layer));
-    }),
-);
-
 it.effect("starts a goal that names no model on the thread's model ahead of a queued pick", () =>
   Effect.gen(function* () {
     const { started, layer, startFirstTurn, read } = yield* goalHarness("goal-ahead-of-pick");

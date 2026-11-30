@@ -26,13 +26,7 @@ const processCount = Metric.gauge("t3_process_group_count", {
 
 // Each direct child of the server names the group of its whole subtree. A fixed set keeps one
 // series per group per server, however many agents and processes come and go.
-const PROVIDER_GROUPS: ReadonlyArray<readonly [RegExp, string]> = [
-  [/codex/, "codex"],
-  [/claude/, "claude"],
-  [/cursor/, "cursor"],
-  [/opencode/, "opencode"],
-  [/grok/, "grok"],
-];
+const PROVIDER_GROUPS: ReadonlyArray<readonly [RegExp, string]> = [[/claude/, "claude"]];
 const OTHER_GROUPS: ReadonlyArray<readonly [RegExp, string]> = [
   [/chrom/, "browser"],
   [/^(?:ba|z|fi|da|c)?sh(?:\.exe)?$|^pwsh|^powershell|^cmd\.exe$/, "terminal"],

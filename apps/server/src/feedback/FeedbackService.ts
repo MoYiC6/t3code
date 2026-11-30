@@ -196,9 +196,6 @@ const make = Effect.fn("FeedbackService.make")(function* (
           withText,
           sensitive,
           t3Tools: mcpToolNames(),
-          driverOf: (candidate) =>
-            providerList.find((provider) => provider.instanceId === candidate.providerInstanceId)
-              ?.driver,
           submittingRunId: run.id,
         });
       return { outline: build(false), conversation: build(true) };

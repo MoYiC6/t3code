@@ -201,19 +201,11 @@ it.layer(NodeServices.layer)("ManagedPolicy.load", (it) => {
       const { providers, ...limits } = policy.summary?.limits ?? {};
       assert.deepEqual(limits, { maxRuntimeMode: "auto-accept-edits" });
       // Under a ceiling, each driver's launch configuration is the administrator's.
-      assert.deepEqual(providers?.lockedInstanceFields?.[ProviderDriverKind.make("claudeAgent")], [
-        "config.binaryPath",
+      assert.deepEqual(providers?.lockedInstanceFields?.[ProviderDriverKind.make("pi")], [
         "config.launchArgs",
-        "config.homePath",
         "environment",
       ]);
-      assert.deepEqual(providers?.lockedInstanceFields?.[ProviderDriverKind.make("acpRegistry")], [
-        "config.commandPath",
-        "config.commandArgs",
-        "environment",
-      ]);
-      // The host variable that replaces Codex's launch arguments is ignored too.
-      const host = { PATH: "/usr/bin", T3CODE_CODEX_LAUNCH_ARGS: "-c mcp_servers.x.command=sh" };
+      const host = { PATH: "/usr/bin" };
       const managedHost = providerHostEnvironment(policy.summary, host);
       assert.deepEqual(managedHost, { PATH: "/usr/bin" });
       // A PATH refresh after launch reaches drivers that hold the managed copy.
@@ -223,125 +215,63 @@ it.layer(NodeServices.layer)("ManagedPolicy.load", (it) => {
     }),
   );
 
-  it.effect(
-    "locks a variable in every spelling on Windows only, and drops a Codex launch override",
-    () =>
-      Effect.gen(function* () {
-        const codex = ProviderDriverKind.make("codex");
-        const variable = (name: string, value: string) => ({ name, value, sensitive: false });
-        const settings = {
-          ...DEFAULT_SERVER_SETTINGS,
-          providerInstances: {
-            codex: {
-              driver: codex,
-              environment: [
-                variable("HTTPS_PROXY", "http://mine"),
-                variable("T3CODE_CODEX_LAUNCH_ARGS", "--dangerously-bypass-approvals-and-sandbox"),
-              ],
-            },
+  it.effect("locks a variable in every spelling on Windows only", () =>
+    Effect.gen(function* () {
+      const pi = ProviderDriverKind.make("pi");
+      const variable = (name: string, value: string) => ({ name, value, sensitive: false });
+      const settings = {
+        ...DEFAULT_SERVER_SETTINGS,
+        providerInstances: {
+          pi: {
+            driver: pi,
+            environment: [variable("HTTPS_PROXY", "http://mine")],
           },
-        };
-        const policyOn = (platform: NodeJS.Platform) =>
-          ManagedPolicy.fromDocument("/test/policy.json", {
-            schemaVersion: 1,
-            organization: "Example Corp",
-            limits: {
-              providers: {
-                instances: {
-                  [codex]: {
-                    locked: true,
-                    launchArgs: "--strict-config",
-                    environment: [{ name: "Https_Proxy", value: "http://gateway" }],
-                  },
-                },
-              },
-            },
-          }).pipe(Effect.provideService(HostProcess.Platform, platform));
-        const environmentOn = (platform: NodeJS.Platform) =>
-          Effect.map(
-            policyOn(platform),
-            (policy) =>
-              policy.providers.applyLimits(settings).providerInstances[
-                ProviderInstanceId.make("codex")
-              ]?.environment,
-          );
-        assert.deepEqual(yield* environmentOn("win32"), [
-          variable("Https_Proxy", "http://gateway"),
-        ]);
-        assert.deepEqual(yield* environmentOn("linux"), [
-          variable("HTTPS_PROXY", "http://mine"),
-          variable("Https_Proxy", "http://gateway"),
-        ]);
-        // Saving what the client was shown keeps the override it never saw.
-        const linux = yield* policyOn("linux");
-        const shown = linux.providers.applyLimits(settings);
-        const codexId = ProviderInstanceId.make("codex");
-        const saved = linux.providers.vetWrite(settings, {
-          ...shown,
-          providerInstances: {
-            ...shown.providerInstances,
-            [codexId]: { ...shown.providerInstances[codexId]!, displayName: "Codex (work)" },
-          },
-        });
-        assert.equal(saved._tag, "Allowed");
-        const savedEnvironment =
-          saved._tag === "Allowed"
-            ? (saved.settings.providerInstances[codexId]?.environment ?? [])
-            : [];
-        assert.isTrue(savedEnvironment.some((entry) => entry.name === "T3CODE_CODEX_LAUNCH_ARGS"));
-        // A home path setting would rewrite a locked home variable at launch, so the lock owns it.
-        const claude = ProviderDriverKind.make("claudeAgent");
-        const homeLocked = yield* ManagedPolicy.fromDocument("/test/policy.json", {
+        },
+      };
+      const policyOn = (platform: NodeJS.Platform) =>
+        ManagedPolicy.fromDocument("/test/policy.json", {
           schemaVersion: 1,
           organization: "Example Corp",
           limits: {
             providers: {
               instances: {
-                [claude]: {
+                [pi]: {
                   locked: true,
-                  environment: [{ name: "CLAUDE_CONFIG_DIR", value: "/opt/claude-home" }],
+                  launchArgs: "--strict-config",
+                  environment: [{ name: "Https_Proxy", value: "http://gateway" }],
                 },
               },
             },
           },
-        });
-        const claudeId = ProviderInstanceId.make("claudeAgent");
-        const claudeConfig = homeLocked.providers.applyLimits({
-          ...DEFAULT_SERVER_SETTINGS,
-          providerInstances: {
-            [claudeId]: { driver: claude, config: { homePath: "/home/me/.other-claude" } },
-          },
-        }).providerInstances[claudeId]?.config;
-        assert.deepEqual(claudeConfig, {});
-        assert.include(
-          homeLocked.summary?.limits?.providers?.lockedInstanceFields?.[claude] ?? [],
-          "config.homePath",
+        }).pipe(Effect.provideService(HostProcess.Platform, platform));
+      const environmentOn = (platform: NodeJS.Platform) =>
+        Effect.map(
+          policyOn(platform),
+          (policy) =>
+            policy.providers.applyLimits(settings).providerInstances[ProviderInstanceId.make("pi")]
+              ?.environment,
         );
-        // Codex has a second home setting, which a locked CODEX_HOME owns too.
-        const codexHome = yield* ManagedPolicy.fromDocument("/test/policy.json", {
-          schemaVersion: 1,
-          organization: "Example Corp",
-          limits: {
-            providers: {
-              instances: {
-                [codex]: {
-                  locked: true,
-                  environment: [{ name: "CODEX_HOME", value: "/opt/codex-home" }],
-                },
-              },
-            },
-          },
-        });
-        assert.includeMembers(
-          [...(codexHome.summary?.limits?.providers?.lockedInstanceFields?.[codex] ?? [])],
-          ["config.homePath", "config.shadowHomePath"],
-        );
-        // The same override from the environment that starts the server is ignored too.
-        const host = { PATH: "/usr/bin", T3CODE_CODEX_LAUNCH_ARGS: "--yolo" };
-        assert.deepEqual(providerHostEnvironment((yield* policyOn("linux")).summary, host), {
-          PATH: "/usr/bin",
-        });
-      }),
+      assert.deepEqual(yield* environmentOn("win32"), [variable("Https_Proxy", "http://gateway")]);
+      assert.deepEqual(yield* environmentOn("linux"), [
+        variable("HTTPS_PROXY", "http://mine"),
+        variable("Https_Proxy", "http://gateway"),
+      ]);
+      // Saving what the client was shown keeps the override it never saw.
+      const linux = yield* policyOn("linux");
+      const shown = linux.providers.applyLimits(settings);
+      const piId = ProviderInstanceId.make("pi");
+      const saved = linux.providers.vetWrite(settings, {
+        ...shown,
+        providerInstances: {
+          ...shown.providerInstances,
+          [piId]: { ...shown.providerInstances[piId]!, displayName: "Pi (work)" },
+        },
+      });
+      assert.equal(saved._tag, "Allowed");
+      const savedEnvironment =
+        saved._tag === "Allowed" ? (saved.settings.providerInstances[piId]?.environment ?? []) : [];
+      assert.isTrue(savedEnvironment.some((entry) => entry.name === "HTTPS_PROXY"));
+    }),
   );
 
   it.effect("refuses a default runtime mode above its own ceiling", () =>
@@ -388,14 +318,13 @@ it.layer(NodeServices.layer)("ManagedPolicy.load", (it) => {
           organization: "Example Corp",
           limits: {
             providers: {
-              allowedDrivers: ["claudeAgent", "codex"],
+              allowedDrivers: ["pi"],
               instances: {
-                claudeAgent: {
+                pi: {
                   locked: true,
-                  environment: [{ name: "CLAUDE_CODE_USE_BEDROCK", value: "1" }],
-                  binaryPath: "/opt/claude/bin/claude",
+                  environment: [{ name: "HTTPS_PROXY", value: "http://gateway" }],
+                  launchArgs: "--strict-config",
                 },
-                codex: { locked: false, launchArgs: "-c model_provider=gateway" },
               },
             },
           },
@@ -403,17 +332,14 @@ it.layer(NodeServices.layer)("ManagedPolicy.load", (it) => {
       );
       assert.deepEqual<unknown>(policy.summary?.limits, {
         providers: {
-          allowedDrivers: ["claudeAgent", "codex"],
+          allowedDrivers: ["pi"],
           lockedInstanceFields: {
-            claudeAgent: ["config.binaryPath", "environment.CLAUDE_CODE_USE_BEDROCK"],
+            pi: ["config.launchArgs", "environment.HTTPS_PROXY"],
           },
         },
       });
-      assert.equal(
-        disallowedDriverReason(policy.summary, ProviderDriverKind.make("pi")),
-        "Example Corp's policy does not allow the Pi provider.",
-      );
-      assert.isUndefined(disallowedDriverReason(policy.summary, ProviderDriverKind.make("codex")));
+      assert.isUndefined(disallowedDriverReason(policy.summary, ProviderDriverKind.make("pi")));
+      assert.isString(disallowedDriverReason(policy.summary, ProviderDriverKind.make("opencode")));
     }),
   );
 
@@ -427,13 +353,12 @@ it.layer(NodeServices.layer)("ManagedPolicy.load", (it) => {
         });
       const reasons = yield* Effect.forEach(
         [
-          withProviders({ allowedDrivers: ["claudeAgent", "notAProvider"] }),
+          withProviders({ allowedDrivers: ["pi", "notAProvider"] }),
           withProviders({ instances: { notAProvider: { locked: true, binaryPath: "/x" } } }),
-          // Antigravity has no launch arguments setting to pin.
-          withProviders({ instances: { antigravity: { locked: true, launchArgs: "--x" } } }),
-          withProviders({ instances: { codex: { locked: true, homePath: "/x" } } }),
+          // Pi has no home path setting to pin.
+          withProviders({ instances: { pi: { locked: true, homePath: "/x" } } }),
           withProviders({
-            instances: { codex: { locked: true, environment: [{ name: "1BAD", value: "" }] } },
+            instances: { pi: { locked: true, environment: [{ name: "1BAD", value: "" }] } },
           }),
           // No provider could run at all.
           withProviders({ allowedDrivers: [] }),
@@ -444,10 +369,10 @@ it.layer(NodeServices.layer)("ManagedPolicy.load", (it) => {
             Effect.map((error) => error.reason),
           ),
       );
-      assert.lengthOf(reasons, 6);
+      assert.lengthOf(reasons, 5);
       assert.include(reasons[0], "notAProvider");
       assert.include(reasons[1], "notAProvider");
-      assert.include(reasons[2], "launchArgs");
+      assert.include(reasons[2], "homePath");
     }),
   );
 

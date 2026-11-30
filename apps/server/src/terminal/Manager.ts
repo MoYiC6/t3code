@@ -77,7 +77,6 @@ import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/
 import type { deriveProviderInstanceConfigMap } from "../provider/ProviderInstanceRegistryHydration.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { increment, terminalSessionsTotal } from "../observability/Metrics.ts";
-import { expandHomeVariable } from "@t3tools/provider-core/server/pathExpansion";
 import * as ProcessRunner from "../processRunner.ts";
 import * as PortScanner from "../preview/PortScanner.ts";
 import * as NativeTelemetryClient from "../resourceTelemetry/NativeTelemetryClient.ts";
@@ -1726,7 +1725,6 @@ function createTerminalSpawnEnv(
   baseEnv: NodeJS.ProcessEnv,
   runtimeEnv: Record<string, string> | null | undefined,
   platform: NodeJS.Platform,
-  home: string,
   threadId: string,
 ): NodeJS.ProcessEnv {
   const spawnEnv: NodeJS.ProcessEnv = {};
@@ -1749,11 +1747,7 @@ function createTerminalSpawnEnv(
         platform === "win32"
           ? Object.keys(spawnEnv).find((candidate) => candidate.toLowerCase() === key.toLowerCase())
           : undefined;
-      spawnEnv[existingKey ?? key] = expandHomeVariable(
-        platform === "win32" ? key.toUpperCase() : key,
-        value,
-        home,
-      );
+      spawnEnv[existingKey ?? key] = value;
     }
   }
   spawnEnv[PortScanner.AGENT_THREAD_ENV] = threadId;
@@ -3003,7 +2997,6 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
               baseEnv,
               session.runtimeEnv,
               platform,
-              yield* HostProcess.HomeDirectory,
               session.threadId,
             );
             const spawnResult = yield* trySpawn(shellCandidates, terminalEnv, session);

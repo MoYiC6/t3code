@@ -40,16 +40,9 @@ const MANIFEST_LABELS: ReadonlyMap<string, string> = new Map(
   ),
 );
 
-// Drivers whose model lists come from the vendor. OpenCode, Pi, fx, and ACP agents list
-// the user's own configuration, such as local Ollama tags or GGUF paths.
-const VENDOR_CATALOG_DRIVERS: ReadonlySet<string> = new Set([
-  "codex",
-  "claudeAgent",
-  "cursor",
-  "grok",
-  "kiro",
-  "muse",
-]);
+// Drivers whose model lists come from the vendor. None remain: Pi lists the user's own
+// configuration, such as local Ollama tags or GGUF paths.
+const VENDOR_CATALOG_DRIVERS: ReadonlySet<string> = new Set<string>();
 
 // A custom endpoint, gateway, or Bedrock serves whatever names its owner chose.
 const listsVendorModels = ({ driver, auth }: ServerProvider) =>
