@@ -114,10 +114,6 @@ const PACKAGE_FIELD_TEXT: ReadonlyMap<string, string> = new Map([
   ["API key", msg("API key")],
   ["GCP project", msg("GCP project")],
   ["GCP location", msg("GCP location")],
-  ["ACP source", msg("ACP source")],
-  ["Registry agent ID", msg("Registry agent ID")],
-  ["Executable override", msg("Executable override")],
-  ["Authentication method", msg("Authentication method")],
   ["Access token", msg("Access token")],
   ["Atlassian account email", msg("Atlassian account email")],
   ["API token", msg("API token")],
@@ -181,22 +177,6 @@ const PACKAGE_FIELD_TEXT: ReadonlyMap<string, string> = new Map([
     "Custom ACP executable. Leave empty to select automatically.",
     msg("Custom ACP executable. Leave empty to select automatically."),
   ],
-  [
-    "Agent identifier from the official ACP Registry, for example 'devin'.",
-    msg("Agent identifier from the official ACP Registry, for example 'devin'."),
-  ],
-  [
-    "Executable on this environment. For registry agents, this overrides the distribution executable while keeping its arguments and environment.",
-    msg(
-      "Executable on this environment. For registry agents, this overrides the distribution executable while keeping its arguments and environment.",
-    ),
-  ],
-  [
-    "Optional ACP authentication method ID. By default, the first agent-managed method is selected.",
-    msg(
-      "Optional ACP authentication method ID. By default, the first agent-managed method is selected.",
-    ),
-  ],
   ["Stored separately on the host.", msg("Stored separately on the host.")],
   [
     "Additional Pi CLI arguments applied when a session starts.",
@@ -228,14 +208,12 @@ const PACKAGE_FIELD_TEXT: ReadonlyMap<string, string> = new Map([
   ["e.g. 300000", msg("e.g. 300000")],
   ["Optional", msg("Optional", { $context: "placeholder of an optional settings field" })],
   ["Automatic", msg("Automatic", { $context: "placeholder, chosen automatically when empty" })],
-  ["Registry default", msg("Registry default")],
   ["When you return", msg("When you return")],
   ["Before the cache expires (beta)", msg("Before the cache expires (beta)")],
   ["Never", msg("Never", { $context: "option, never compact idle threads" })],
   ["Use default", msg("Use default")],
   ["Google account", msg("Google account")],
   ["Gemini API key", msg("Gemini API key")],
-  ["Local command", msg("Local command")],
 ]);
 
 function packageFieldText(text: string, resolve: MessageResolver): string {
