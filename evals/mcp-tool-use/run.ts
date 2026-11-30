@@ -82,7 +82,6 @@ import { ThreadToolkit } from "../../apps/server/src/mcp/toolkits/thread/tools.t
 import { WorktreeToolkit } from "../../apps/server/src/mcp/toolkits/worktree/tools.ts";
 import { proxyConfig } from "../shared/proxy.ts";
 import { changeRequestsCreatedBy } from "../../apps/server/src/orchestration-v2/PullRequestSyncReactor.ts";
-import { type BackgroundWait, makeBackgroundWait } from "./backgroundWait.ts";
 import { DeviceExpect, gradeDevice } from "./device-grading.ts";
 import { FileLinksExpect, gradeFileLinks } from "./file-link-grading.ts";
 import {
@@ -180,10 +179,7 @@ const Rest = [Schema.Record(Schema.String, Schema.Unknown)] as const;
 const PriorToolCall = Schema.Struct({
   tool: Schema.String,
   input: Schema.Unknown,
-  /**
-   * For a device tool or t3_background_wait, `"default"` runs the call on the world's devices or
-   * background tasks for T3's result.
-   */
+  /** For a device tool, `"default"` runs the call on the world's devices for T3's result. */
   result: Schema.Unknown,
   /** Repository-relative file whose current contents supply this tool result. */
   resultFile: Schema.optional(Schema.String),
@@ -315,11 +311,6 @@ const McpToolUseWorld = Schema.StructWithRest(
     deviceInvalidCapture: Schema.optional(Schema.Boolean),
     /** Devices another thread's agent-device session holds, by device id: that thread's id. */
     deviceOwners: Schema.optional(Schema.Record(Schema.String, Schema.String)),
-    /**
-     * Task IDs of the background commands and Monitors still running on the agent's Claude
-     * session. With them, T3's own t3_background_wait handler answers from this world.
-     */
-    backgroundTasks: Schema.optional(Schema.Array(Schema.String)),
     /** The world's `prs`, bottom first, form one native stack with this number. */
     stack: Schema.optional(Schema.Number),
     /** PRs already linked to the thread, with the state T3 last saw. */
@@ -948,8 +939,6 @@ type Sample = {
   readonly priorResults: Map<unknown, string>;
   /** Prior calls whose T3 result is an error, so the agent sees it as one. */
   readonly priorErrors: Set<unknown>;
-  /** T3's t3_background_wait, once `withBackgroundWait` builds it for `world.backgroundTasks`. */
-  backgroundWait?: BackgroundWait;
   /** Calls so far per mocked tool, for mocks that answer in sequence. */
   readonly mockCalls: Map<string, number>;
 };
@@ -1048,25 +1037,6 @@ export const withDevices = Effect.fn("evaluateMcpToolUse.withDevices")(function*
   }
 });
 
-/**
- * Builds T3's t3_background_wait for a world with background tasks, and answers prior waits whose
- * result is "default" with T3's result.
- */
-export const withBackgroundWait = Effect.fn("evaluateMcpToolUse.withBackgroundWait")(function* (
-  sample: Sample,
-) {
-  const running = sample.testCase.setup.world?.backgroundTasks;
-  if (running === undefined) return;
-  const backgroundWait = yield* makeBackgroundWait(running);
-  sample.backgroundWait = backgroundWait;
-  for (const call of (sample.testCase.setup.priorTurns ?? []).flatMap((t) => t.toolCalls ?? [])) {
-    if (call.result !== "default" || call.tool !== "t3_background_wait") continue;
-    const result = yield* backgroundWait(call.input);
-    sample.priorResults.set(call, result.text);
-    if (result.isError) sample.priorErrors.add(call);
-  }
-});
-
 // Main's history under every case's world.
 const MAIN_COMMITS = [
   { sha: "9f2c1ab", subject: "feat(web): show the model name in the thread header" },
@@ -1154,11 +1124,7 @@ export const buildMessages = (sample: Sample) => {
     const calls = (turn.toolCalls ?? []).map((call) => {
       const tool = findTool(base, call.tool);
       if (tool === undefined) throw new Error(`${testCase.id}: unknown prior tool ${call.tool}.`);
-      const builder = isDeviceTool(call.tool)
-        ? "withDevices"
-        : call.tool === "t3_background_wait"
-          ? "withBackgroundWait"
-          : undefined;
+      const builder = isDeviceTool(call.tool) ? "withDevices" : undefined;
       if (call.result === "default" && builder && !sample.priorResults.has(call)) {
         throw new Error(`${testCase.id}: prior ${call.tool} needs T3's result; run ${builder}.`);
       }
@@ -2227,10 +2193,6 @@ export const answerToolCall = Effect.fn("evaluateMcpToolUse.answerToolCall")(fun
     const result = yield* sample.devices.call(name, input, failure);
     return result.isError ? failed(result.text) : toolResult(call.id, result.text);
   }
-  if (sample.backgroundWait && isT3Name(call.name) && name === "t3_background_wait" && fromWorld) {
-    const result = yield* sample.backgroundWait(input);
-    return result.isError ? failed(result.text) : toolResult(call.id, result.text);
-  }
   // `{"$error": "..."}` fails the call with that text, as T3 reports a forge error.
   if (isRecord(mock) && typeof mock.$error === "string") return failed(mock.$error);
   if (isT3Name(call.name)) {
@@ -2826,7 +2788,6 @@ const runSample = Effect.fn("evaluateMcpToolUse.runSample")(function* (
 ) {
   const sample = { ...makeSample(testCase, base), shellUsage: spent.shellUsage };
   yield* withDevices(sample);
-  yield* withBackgroundWait(sample);
   const runPromise = Effect.runPromiseWith(yield* Effect.context<HttpClient.HttpClient>());
   const messages = buildMessages(sample);
   const input = base.codex ? codexMessages(messages) : undefined;
@@ -3302,7 +3263,7 @@ const main = Effect.gen(function* () {
     // One JSON line per case. Without --case this also checks that every case builds.
     for (const testCase of selected) {
       const sample = makeSample(testCase, baseFor(testCase));
-      yield* Effect.scoped(Effect.andThen(withDevices(sample), withBackgroundWait(sample)));
+      yield* Effect.scoped(withDevices(sample));
       const messages = buildMessages(sample);
       const body = sample.base.codex
         ? codexRequest(sample.base, codexMessages(messages))

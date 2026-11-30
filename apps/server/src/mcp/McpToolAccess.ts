@@ -433,10 +433,7 @@ const linksUnavailable = new OrchestratorMcpFailure({
   message: "This environment cannot reach linked environments.",
 });
 
-const THREAD_ONLY = new Set<unknown>([
-  McpInvocationContext.hiddenFromOutsideClients,
-  McpInvocationContext.hiddenWithoutBackgroundWait,
-]);
+const THREAD_ONLY = new Set<unknown>([McpInvocationContext.hiddenFromOutsideClients]);
 
 /**
  * Every tool that takes a linked environment runs there the same way: its

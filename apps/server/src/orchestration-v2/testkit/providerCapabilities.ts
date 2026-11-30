@@ -143,7 +143,6 @@ export const TestSingleThreadProviderCapabilitiesV2 = {
     emitsToolOutput: true,
     supportsMcpTools: true,
     supportsDynamicToolCallbacks: true,
-    supportsBackgroundWait: true,
   },
   approvals: {
     supportsCommandApproval: true,
