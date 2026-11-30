@@ -86,7 +86,6 @@ const piDiscovery = (
 
 const settings = {
   enabled: true,
-  binaryPath: "pi",
   launchArgs: "",
   customModels: [],
 } as const;

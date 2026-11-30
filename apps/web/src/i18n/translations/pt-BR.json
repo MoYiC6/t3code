@@ -9404,7 +9404,6 @@
   "c731cf717a637a89": "Executável neste ambiente. Para agentes do registro, substitui o executável da distribuição mantendo os argumentos e o ambiente dele.",
   "bd02885a1d63c1a1": "ID opcional do método de autenticação ACP. Por padrão, o primeiro método gerenciado pelo agente é selecionado.",
   "ed42d531a626ffe4": "Armazenado separadamente no host.",
-  "41bf44b0cfbc4394": "Caminho do binário do agente de código Pi.",
   "efc7e02269d29967": "Argumentos adicionais da CLI do Pi aplicados no início da sessão.",
   "3770de9ed9b3c704": "Restrito a um repositório, projeto ou workspace. Crie-o nas configurações do Bitbucket desse item.",
   "70752f3aba4894ff": "Com um token de API em vez de um token de acesso.",

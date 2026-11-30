@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - the scenario writes a fake Pi CLI and its settings.
+// @effect-diagnostics nodeBuiltinImport:off - the scenario writes an empty Pi agent dir and its settings.
 import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";
 
@@ -8,28 +8,23 @@ import { T3_HOME } from "../e2e.config.ts";
 import { makeState, runPromise, test, WEB } from "./t3.ts";
 
 const CHOSEN_MODEL = "anthropic/claude-sonnet-4";
-// A supported Pi whose RPC discovery fails, so its catalog falls back to the "default" alias.
-const FAKE_PI = `#!/bin/sh
-if [ "$1" = "--version" ]; then echo "0.84.3"; exit 0; fi
-echo "scenario Pi cannot list models" >&2
-exit 1
-`;
 
 test(
   "A Pi model chosen in Settings is still the one sent while Pi cannot list its models",
   WEB,
   async ({ t3, app, screen, browser }) => {
     const project = await t3.project("demo");
-    const fakePi = NodePath.join(T3_HOME, "bin/fake-pi");
+    // An agent dir without credentials lists no models, so the catalog falls back to "default".
+    const emptyAgentDir = NodePath.join(T3_HOME, "empty-pi-agent");
     const settingsPath = NodePath.join(T3_HOME, "userdata/settings.json");
     const originalSettings = await NodeFSP.readFile(settingsPath, "utf8");
     const settings = JSON.parse(originalSettings);
     try {
-      await NodeFSP.writeFile(fakePi, FAKE_PI, { mode: 0o755 });
+      await NodeFSP.mkdir(emptyAgentDir, { recursive: true });
       settings.providerInstances.pi = {
         driver: "pi",
         enabled: true,
-        config: { binaryPath: fakePi },
+        environment: [{ name: "PI_CODING_AGENT_DIR", value: emptyAgentDir, sensitive: false }],
       };
       settings.defaultModelSelection = { instanceId: "pi", model: CHOSEN_MODEL };
       await NodeFSP.writeFile(settingsPath, JSON.stringify(settings));
@@ -59,7 +54,7 @@ test(
         .toBe(CHOSEN_MODEL);
     } finally {
       await NodeFSP.writeFile(settingsPath, originalSettings);
-      await NodeFSP.rm(fakePi, { force: true });
+      await NodeFSP.rm(emptyAgentDir, { recursive: true, force: true });
     }
   },
 );

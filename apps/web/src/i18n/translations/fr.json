@@ -9404,7 +9404,6 @@
   "c731cf717a637a89": "Exécutable sur cet environnement. Pour les agents du registre, il remplace l’exécutable de la distribution tout en conservant ses arguments et son environnement.",
   "bd02885a1d63c1a1": "ID facultatif de la méthode d’authentification ACP. Par défaut, la première méthode gérée par l’agent est sélectionnée.",
   "ed42d531a626ffe4": "Stocké séparément sur l’hôte.",
-  "41bf44b0cfbc4394": "Chemin du binaire de l’agent de code Pi.",
   "efc7e02269d29967": "Arguments CLI Pi supplémentaires appliqués au démarrage de la session.",
   "3770de9ed9b3c704": "Limité à un dépôt, un projet ou un espace de travail. Créez-le dans les paramètres Bitbucket de cet élément.",
   "70752f3aba4894ff": "Avec un jeton d’API au lieu d’un jeton d’accès.",

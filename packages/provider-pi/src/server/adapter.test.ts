@@ -529,7 +529,7 @@ const makeAdapter = Effect.fnUntraced(function* (
       displayName: undefined,
       enabled: true,
       environment: [],
-      config: { enabled: true, binaryPath: "pi", launchArgs, customModels: [] },
+      config: { enabled: true, launchArgs, customModels: [] },
     }).pipe(
       connector,
       Effect.provideService(HostProcess.Environment, {}),
@@ -541,7 +541,7 @@ const makeAdapter = Effect.fnUntraced(function* (
   }
   return yield* makePiAdapterV2({
     instanceId: PI_INSTANCE_ID,
-    settings: { enabled: true, binaryPath: "pi", launchArgs, customModels: [] },
+    settings: { enabled: true, launchArgs, customModels: [] },
     environment: {},
   }).pipe(connector);
 });

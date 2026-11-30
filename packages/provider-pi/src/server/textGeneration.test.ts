@@ -56,7 +56,7 @@ it.effect("runs Pi offline, since the process is stopped as soon as it answers",
   Effect.gen(function* () {
     const pi = makeFakePi(JSON.stringify({ subject: "Update README", body: "" }));
     const textGeneration = yield* makePiTextGeneration(
-      { enabled: true, binaryPath: "pi", launchArgs: "", customModels: [] },
+      { enabled: true, launchArgs: "", customModels: [] },
       {},
     ).pipe(pi.connector);
 
@@ -80,7 +80,7 @@ it.effect("names the model and the disabled extensions when Pi cannot load it", 
   Effect.gen(function* () {
     const pi = makeFakePi("", "Model not found: demo/demo-model");
     const textGeneration = yield* makePiTextGeneration(
-      { enabled: true, binaryPath: "pi", launchArgs: "", customModels: [] },
+      { enabled: true, launchArgs: "", customModels: [] },
       {},
     ).pipe(pi.connector);
 
@@ -112,7 +112,7 @@ it.effect("selects the provider and id Pi reported when the provider contains a 
       [{ provider, id: "qwen3" }],
     );
     const textGeneration = yield* makePiTextGeneration(
-      { enabled: true, binaryPath: "pi", launchArgs: "", customModels: [] },
+      { enabled: true, launchArgs: "", customModels: [] },
       {},
     ).pipe(pi.connector);
 
@@ -145,7 +145,7 @@ const generateCommitMessage = (turnEvents: ReadonlyArray<Record<string, unknown>
   Effect.gen(function* () {
     const pi = makeFakePi(reply, undefined, turnEvents);
     const textGeneration = yield* makePiTextGeneration(
-      { enabled: true, binaryPath: "pi", launchArgs: "", customModels: [] },
+      { enabled: true, launchArgs: "", customModels: [] },
       {},
     ).pipe(pi.connector);
     return yield* textGeneration.generateCommitMessage({
@@ -240,7 +240,7 @@ it.effect.each([
     Effect.gen(function* () {
       const pi = makeFakePi(JSON.stringify({ subject: "Update README", body: "" }), undefined);
       const textGeneration = yield* makePiTextGeneration(
-        { enabled: true, binaryPath: "pi", launchArgs: "", customModels: [] },
+        { enabled: true, launchArgs: "", customModels: [] },
         {},
         () =>
           Effect.succeed(
@@ -301,7 +301,7 @@ it.effect("generates at Pi's default level when Pi rejects the saved thinking le
       'Thinking level "max" is not supported by demo/demo-model',
     );
     const textGeneration = yield* makePiTextGeneration(
-      { enabled: true, binaryPath: "pi", launchArgs: "", customModels: [] },
+      { enabled: true, launchArgs: "", customModels: [] },
       {},
     ).pipe(pi.connector);
 

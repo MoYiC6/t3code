@@ -9410,7 +9410,6 @@
   "c731cf717a637a89": "Körbar fil i den här miljön. För agenter från registret åsidosätter den distributionens körbara fil men behåller dess argument och miljö.",
   "bd02885a1d63c1a1": "Valfritt ID för ACP-autentiseringsmetod. Som standard väljs den första metoden som agenten hanterar.",
   "ed42d531a626ffe4": "Lagras separat på värden.",
-  "41bf44b0cfbc4394": "Sökväg till binären för kodagenten Pi.",
   "efc7e02269d29967": "Extra Pi CLI-argument som används när sessionen startar.",
   "3770de9ed9b3c704": "Begränsad till ett repo, projekt eller en arbetsyta. Skapa den i Bitbucket-inställningarna för det objektet.",
   "70752f3aba4894ff": "Med en API-token i stället för en åtkomsttoken.",

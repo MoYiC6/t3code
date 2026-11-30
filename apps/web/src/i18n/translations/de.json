@@ -9404,7 +9404,6 @@
   "c731cf717a637a89": "Programmdatei in dieser Umgebung. Bei Registry-Agenten ersetzt sie die Programmdatei der Distribution, behält aber deren Argumente und Umgebung bei.",
   "bd02885a1d63c1a1": "Optionale ID der ACP-Authentifizierungsmethode. Standardmäßig wird die erste vom Agenten verwaltete Methode gewählt.",
   "ed42d531a626ffe4": "Wird separat auf dem Host gespeichert.",
-  "41bf44b0cfbc4394": "Pfad zur Binärdatei des Pi-Coding-Agenten.",
   "efc7e02269d29967": "Zusätzliche Pi-CLI-Argumente, die beim Sitzungsstart angewendet werden.",
   "3770de9ed9b3c704": "Auf ein Repository, Projekt oder einen Arbeitsbereich beschränkt. Erstelle es in den Bitbucket-Einstellungen dieses Elements.",
   "70752f3aba4894ff": "Mit einem API-Token statt eines Zugriffstokens.",

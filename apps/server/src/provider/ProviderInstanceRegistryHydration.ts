@@ -12,6 +12,7 @@ import * as NodeUtil from "node:util";
 
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import type * as SecureRandom from "effect/crypto/SecureRandom";
+import type * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -47,7 +48,8 @@ type ProviderInstanceRegistryHydrationEnv =
   | Path.Path
   | FileSystem.FileSystem
   | Digest.Digest
-  // Secret provider reads.
+  // Secret provider reads; vault CLIs such as 1Password's run as child processes.
+  | ChildProcessSpawner.ChildProcessSpawner
   | SecureRandom.SecureRandom
   | ServerSecretStore.ServerSecretStore
   | PortScanner.PortDiscovery

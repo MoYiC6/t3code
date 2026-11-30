@@ -9411,7 +9411,6 @@
   "c731cf717a637a89": "Executable on this environment. For registry agents, this overrides the distribution executable while keeping its arguments and environment.",
   "bd02885a1d63c1a1": "Optional ACP authentication method ID. By default, the first agent-managed method is selected.",
   "ed42d531a626ffe4": "Stored separately on the host.",
-  "41bf44b0cfbc4394": "Path to the Pi coding agent binary.",
   "efc7e02269d29967": "Additional Pi CLI arguments applied when a session starts.",
   "3770de9ed9b3c704": "Scoped to one repository, project, or workspace. Create it in that item's Bitbucket settings.",
   "70752f3aba4894ff": "With an API token instead of an access token.",

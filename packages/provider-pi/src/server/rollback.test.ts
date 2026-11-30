@@ -162,7 +162,7 @@ it.effect.each([
     const instanceId = ProviderInstanceId.make("pi");
     const adapter = yield* makePiAdapterV2({
       instanceId,
-      settings: { enabled: true, binaryPath: "pi", launchArgs: "", customModels: [] },
+      settings: { enabled: true, launchArgs: "", customModels: [] },
       environment: {},
     }).pipe(fakePiConnector(() => makeFakePiConnection({ receive, output })));
     const threadId = ThreadId.make("pi-rollback");

@@ -81,7 +81,7 @@ const layerBackgroundPolicyAlwaysRun = Layer.mock(BackgroundPolicy.BackgroundPol
 
 const makePiConfig = (overrides: Partial<PiSettings>): PiSettings => ({
   ...PiDriver.defaultConfig(),
-  binaryPath: "unused-pi",
+  launchArgs: "unused-pi",
   ...overrides,
 });
 
@@ -148,7 +148,7 @@ describe("ProviderInstanceRegistry — multi-instance slice", () => {
                 closes++;
               }),
             );
-            if (input.config.binaryPath === "creation-failure") {
+            if (input.config.launchArgs === "creation-failure") {
               return yield* new ProviderDriverError({
                 driver: PiDriver.driverKind,
                 instanceId: input.instanceId,
@@ -182,7 +182,7 @@ describe("ProviderInstanceRegistry — multi-instance slice", () => {
               [retiredId]: {
                 ...entry,
                 config: makePiConfig({
-                  binaryPath: scenario === "creation failure" ? "creation-failure" : "unused-pi",
+                  launchArgs: scenario === "creation failure" ? "creation-failure" : "unused-pi",
                   customModels: [`revision-${index}`],
                 }),
               },
@@ -298,7 +298,7 @@ describe("ProviderInstanceRegistry — multi-instance slice", () => {
       const entry = {
         driver: PiDriver.driverKind,
         enabled: true,
-        config: { ...PiDriver.defaultConfig(), binaryPath: "unused-pi" },
+        config: { ...PiDriver.defaultConfig(), launchArgs: "unused-pi" },
       };
       const { registry, mutator } = yield* makeProviderInstanceRegistry({
         drivers: [PiDriver],

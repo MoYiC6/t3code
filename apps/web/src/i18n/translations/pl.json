@@ -9411,7 +9411,6 @@
   "c731cf717a637a89": "Plik wykonywalny na tym środowisku. Dla agentów z rejestru nadpisuje to plik wykonywalny dystrybucji, zachowując jego argumenty i środowisko.",
   "bd02885a1d63c1a1": "Opcjonalny identyfikator metody uwierzytelniania ACP. Domyślnie wybierana jest pierwsza metoda zarządzana przez agenta.",
   "ed42d531a626ffe4": "Przechowywane osobno na hoście.",
-  "41bf44b0cfbc4394": "Ścieżka do pliku binarnego agenta kodującego Pi.",
   "efc7e02269d29967": "Dodatkowe argumenty CLI Pi stosowane przy starcie sesji.",
   "3770de9ed9b3c704": "Ograniczony do jednego repozytorium, projektu lub workspace. Utwórz go w ustawieniach Bitbucket tego elementu.",
   "70752f3aba4894ff": "Z tokenem API zamiast tokenu dostępu.",
