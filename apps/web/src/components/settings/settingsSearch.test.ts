@@ -145,13 +145,6 @@ describe("searchSettings", () => {
     }
   });
 
-  it("finds the Scheduled tasks page", () => {
-    expect(searchSettings("scheduled tasks")[0]).toMatchObject({
-      id: "scheduled-tasks",
-      to: "/settings/scheduled-tasks",
-    });
-  });
-
   it("matches normalized title substrings", () => {
     expect(searchSettings("  WORD   WRAP  ", ITEMS).map((item) => item.id)).toEqual(["word-wrap"]);
     expect(searchSettings("glass").map((item) => item.id)).toEqual(["setting-glass-opacity"]);

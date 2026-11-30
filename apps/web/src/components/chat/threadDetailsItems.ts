@@ -18,7 +18,6 @@ export const THREAD_DETAILS_ITEMS = [
     label: msg("Servers", { $context: "thread details item: running dev servers" }),
     defaultVisible: true,
   },
-  { id: "automations", label: msg("Automations"), defaultVisible: true },
   {
     id: "lineage",
     label: msg("Lineage", { $context: "thread details item: parent and child agents" }),

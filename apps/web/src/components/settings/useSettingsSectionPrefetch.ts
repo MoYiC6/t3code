@@ -3,7 +3,6 @@ import { useRouter } from "@tanstack/react-router";
 import { useContext } from "react";
 
 import { peerLinkEnvironment, usePeerLinkHosts } from "../../state/peerLinks";
-import { serverEnvironment } from "../../state/server";
 import { sourceControlEnvironment } from "../../state/sourceControl";
 import type { SettingsPath } from "./settingsSearch";
 import { useOptionalSettingsScope } from "./SettingsScopeContext";
@@ -24,13 +23,6 @@ export function useSettingsSectionPrefetch() {
     if (to === "/settings/source-control" && environment?.connection.phase === "connected") {
       const input = { environmentId: environment.environmentId, input: {} };
       registry.mount(sourceControlEnvironment.discovery(input))();
-    }
-    if (to === "/settings/scheduled-tasks") {
-      for (const entry of scope?.environments ?? []) {
-        if (entry.connection.phase !== "connected" || entry.serverConfig === null) continue;
-        const input = { environmentId: entry.environmentId, input: {} };
-        registry.mount(serverEnvironment.scheduledTasksLive(input))();
-      }
     }
     if (to === "/settings/connections") {
       for (const host of peerLinkHosts) {
