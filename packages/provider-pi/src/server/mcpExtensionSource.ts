@@ -1,9 +1,28 @@
 // No T3 imports inside the string; resolve Pi and typebox from the user's Pi install.
-import { T3_CODE_ORCHESTRATION_INSTRUCTIONS } from "@t3tools/provider-core/server/orchestrationInstructions";
+import {
+  T3_CODE_BROWSER_TOOL_INSTRUCTIONS,
+  T3_CODE_DEVICE_TOOL_INSTRUCTIONS,
+  T3_CODE_ORCHESTRATION_INSTRUCTIONS,
+} from "@t3tools/provider-core/server/orchestrationInstructions";
 import { PULL_REQUEST_LINKING_INSTRUCTIONS } from "@t3tools/provider-core/server/runtimeInstructions";
 
-/** T3 text the extension appends to Pi's system prompt. */
-export const PI_T3_SYSTEM_INSTRUCTIONS = `${T3_CODE_ORCHESTRATION_INSTRUCTIONS.trim()}\n\n${PULL_REQUEST_LINKING_INSTRUCTIONS}`;
+/** Comma-separated T3 capabilities (`preview`, `device`) whose tool guidance the session gets. */
+export const T3_PI_TOOL_GUIDANCE_ENV = "T3_PI_TOOL_GUIDANCE";
+
+const PI_T3_ORCHESTRATION = T3_CODE_ORCHESTRATION_INSTRUCTIONS.trim();
+const PI_T3_BROWSER = T3_CODE_BROWSER_TOOL_INSTRUCTIONS.trim();
+
+/** T3 text the extension appends to Pi's system prompt; the extension source joins it the same way. */
+export const piT3SystemInstructions = (access: {
+  readonly browser: boolean;
+  readonly device: boolean;
+}) =>
+  [
+    PI_T3_ORCHESTRATION,
+    ...(access.browser ? [PI_T3_BROWSER] : []),
+    ...(access.device ? [T3_CODE_DEVICE_TOOL_INSTRUCTIONS] : []),
+    PULL_REQUEST_LINKING_INSTRUCTIONS,
+  ].join("\n\n");
 
 export const PI_T3_MCP_EXTENSION_FILENAME = "pi-t3-mcp-extension.ts";
 
@@ -27,7 +46,11 @@ const URL_ENV = ${JSON.stringify(T3_MCP_URL_ENV)};
 const TOKEN_ENV = ${JSON.stringify(T3_MCP_BEARER_ENV)};
 const RUNTIME_MODE_ENV = ${JSON.stringify(T3_PI_RUNTIME_MODE_ENV)};
 const EXTENSION_PATH_ENV = ${JSON.stringify(T3_PI_MCP_EXTENSION_PATH_ENV)};
-const T3_INSTRUCTIONS = ${JSON.stringify(PI_T3_SYSTEM_INSTRUCTIONS)};
+const TOOL_GUIDANCE_ENV = ${JSON.stringify(T3_PI_TOOL_GUIDANCE_ENV)};
+const ORCHESTRATION_INSTRUCTIONS = ${JSON.stringify(PI_T3_ORCHESTRATION)};
+const BROWSER_INSTRUCTIONS = ${JSON.stringify(PI_T3_BROWSER)};
+const DEVICE_INSTRUCTIONS = ${JSON.stringify(T3_CODE_DEVICE_TOOL_INSTRUCTIONS)};
+const PULL_REQUEST_LINKING_INSTRUCTIONS = ${JSON.stringify(PULL_REQUEST_LINKING_INSTRUCTIONS)};
 const SERVICE_TIER_COMMAND = ${JSON.stringify(PI_T3_SERVICE_TIER_COMMAND)};
 const PROTOCOL = "2025-06-18";
 const READ_ONLY_TOOLS = new Set(["read", "grep", "find", "ls"]);
@@ -591,7 +614,13 @@ export default async function t3McpExtension(pi: ExtensionAPI) {
   // Keep guidance in the system prompt so leading slash commands still expand.
   pi.on("before_agent_start", (event, ctx) => {
     reconcileDiscovery(ctx);
-    const instructions = T3_INSTRUCTIONS;
+    const guidance = new Set((env(TOOL_GUIDANCE_ENV) ?? "").split(","));
+    const instructions = [
+      ORCHESTRATION_INSTRUCTIONS,
+      ...(guidance.has("preview") ? [BROWSER_INSTRUCTIONS] : []),
+      ...(guidance.has("device") ? [DEVICE_INSTRUCTIONS] : []),
+      PULL_REQUEST_LINKING_INSTRUCTIONS,
+    ].join("\\n\\n");
     const sections = event.systemPromptOptions?.sections;
     if (sections && typeof sections === "object" && event.systemPromptOptions?.forceSystemPrompt === undefined) {
       // A full prompt override bypasses Pi's later section rendering.

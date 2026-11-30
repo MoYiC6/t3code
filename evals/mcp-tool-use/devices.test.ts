@@ -670,6 +670,8 @@ it.effect("denies every device tool with T3's own error when agent device access
         `${name}: ${result.text}`,
       );
     }
+    // T3 drops its device text for a thread without the capability.
+    assert.notInclude(t3SystemAppend(false), "## T3 Code devices");
   }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
 );
 

@@ -34,7 +34,8 @@ export const T3_CODE_ORCHESTRATION_INSTRUCTIONS = `
 ${t3CodeOrchestrationSections().join("\n\n")}
 `;
 
-const T3_CODE_BROWSER_TOOL_INSTRUCTIONS = `
+/** Preview guidance for sessions holding the `preview` capability. */
+export const T3_CODE_BROWSER_TOOL_INSTRUCTIONS = `
 
 ## T3 Code browser
 

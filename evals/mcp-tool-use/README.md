@@ -2,7 +2,7 @@
 
 Replays small fake threads on Claude and Codex models and checks how they use T3's MCP tools: delegation, PR linking, previews, scheduling, and more. Each case reproduces a real mistake an agent made in T3 Code.
 
-The model sees what it sees in T3 Code. A trimmed capture of a real harness turn supplies the harness prompt and native tools. T3's instructions, tool descriptions, and schemas come from this checkout. T3 now runs only Pi, so every arm gets the text Pi's T3 extension appends to the system prompt (`PI_T3_SYSTEM_INSTRUCTIONS`), the same whatever the thread's device, browser, or feedback access, and native subagents get no hook context. A cheap model plays the shell, so nothing runs on your machine.
+The model sees what it sees in T3 Code. A trimmed capture of a real harness turn supplies the harness prompt and native tools. T3's instructions, tool descriptions, and schemas come from this checkout. T3 now runs only Pi, so every arm gets the text Pi's T3 extension appends to the system prompt (`piT3SystemInstructions`), with the browser and device sections the thread's access allows. Native subagents get no hook context. A cheap model plays the shell, so nothing runs on your machine.
 
 ## Run
 
@@ -269,7 +269,7 @@ Each world matches its history: files are relative to the template's working dir
 
 Runner support:
 
-- `world.browserAgentAccess: false` makes every `preview_*` and `t3_preview_*` call then fails with `PreviewAutomationUnavailableError`'s message. T3 still lists the tools.
+- `world.browserAgentAccess: false` builds T3's text without browser guidance. Every `preview_*` and `t3_preview_*` call then fails with `PreviewAutomationUnavailableError`'s message. T3 still lists the tools.
 - A preview mock that decodes as a `PreviewAutomationError`, such as `PreviewAutomationUnsupportedClientError`, fails the call with that error's message.
 - `shellMustNot` and `shellMust` read the scripts the agent wrote and ran in every case, not only in secret cases.
 - A `minCalls` or `maxCalls` key may list alternatives (`preview_status|preview_open`), and their calls count together.

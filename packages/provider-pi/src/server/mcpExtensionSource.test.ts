@@ -7,7 +7,11 @@ import * as NodeVM from "node:vm";
 import { assert, describe, it } from "@effect/vitest";
 import { PULL_REQUEST_LINKING_INSTRUCTIONS } from "@t3tools/provider-core/server/runtimeInstructions";
 
-import { PI_T3_MCP_EXTENSION_SOURCE, PI_T3_SERVICE_TIER_COMMAND } from "./mcpExtensionSource.ts";
+import {
+  PI_T3_MCP_EXTENSION_SOURCE,
+  PI_T3_SERVICE_TIER_COMMAND,
+  piT3SystemInstructions,
+} from "./mcpExtensionSource.ts";
 import { loadMcpBridge } from "./mcpBridge.testkit.ts";
 
 type RequestHook = (
@@ -95,6 +99,24 @@ describe("Pi orchestration prompt section", () => {
     assert.isUndefined(result);
     assert.include(sections.t3_code_orchestration, "orchestrator_capabilities");
     assert.include(sections.t3_code_orchestration, PULL_REQUEST_LINKING_INSTRUCTIONS);
+  });
+
+  it.each([
+    { toolGuidance: undefined, browser: false, device: false },
+    { toolGuidance: "preview", browser: true, device: false },
+    { toolGuidance: "device", browser: false, device: true },
+    { toolGuidance: "preview,device", browser: true, device: true },
+  ])("adds tool guidance for $toolGuidance", async ({ toolGuidance, browser, device }) => {
+    const bridge = await loadMcpBridge(toolGuidance ? { toolGuidance } : {});
+    const sections: Record<string, string> = {};
+    await bridge.handlers.get("before_agent_start")!(
+      { systemPrompt: "base", systemPromptOptions: { sections } },
+      { ui: { notify: assert.fail } },
+    );
+    const text = sections.t3_code_orchestration ?? "";
+    assert.equal(text, piT3SystemInstructions({ browser, device }));
+    assert.equal(text.includes("## T3 Code browser"), browser);
+    assert.equal(text.includes("## T3 Code devices"), device);
   });
 });
 

@@ -50,7 +50,7 @@ import {
 import { projectComposerContextForProvider } from "@t3tools/shared/composerContextReferences";
 import { THEME_GUIDE } from "@t3tools/shared/themeCss";
 import { formatThreadLink } from "@t3tools/shared/threadLinks";
-import { PI_T3_SYSTEM_INSTRUCTIONS } from "../../packages/provider-pi/src/server/mcpExtensionSource.ts";
+import { piT3SystemInstructions } from "../../packages/provider-pi/src/server/mcpExtensionSource.ts";
 import { PULL_REQUEST_LINKING_INSTRUCTIONS } from "@t3tools/provider-core/server/runtimeInstructions";
 import { makeSideChatContext } from "../../apps/server/src/orchestration-v2/ContextHandoffService.ts";
 import { withInlineContext } from "../../apps/server/src/orchestration-v2/ContextHandoffDelivery.ts";
@@ -596,10 +596,11 @@ const visibleT3Tools = (options: {
   );
 
 /**
- * Text T3's Pi extension appends to the system prompt. Pi sends the same text whatever the
- * thread's device, browser, or feedback access, and its delegated children get it too.
+ * Text T3's Pi extension appends to the system prompt. `device` and `browser` say whether the
+ * thread holds the `device` and `preview` capabilities. Delegated children get the same text.
  */
-export const t3SystemAppend = () => PI_T3_SYSTEM_INSTRUCTIONS;
+export const t3SystemAppend = (device = true, browser = true) =>
+  piT3SystemInstructions({ browser, device });
 
 /** Pi registers no subagent hook, so a native subagent gets no T3 context. */
 export const t3SubagentContext = "";
@@ -684,7 +685,9 @@ export const buildBase = (
     .toSorted()
     .join("\n");
   const { model } = options;
-  const append = options.nativeSubagent ? "" : forArm(t3SystemAppend(), options.arm);
+  const append = options.nativeSubagent
+    ? ""
+    : forArm(t3SystemAppend(options.deviceAccess, options.browserAccess), options.arm);
   const modelLine = `You are powered by the model named ${MODELS[model]}. The exact model ID is ${model}.`;
   const joined = systemTexts.join("\n");
   // The capture's home directory names its user. Cases use `/home/user` paths instead.
@@ -792,7 +795,7 @@ const buildCodexBase = (
   });
   input.push(
     message(
-      `<t3_code_instructions>${forArm(t3SystemAppend(), options.arm)}</t3_code_instructions>`,
+      `<t3_code_instructions>${forArm(t3SystemAppend(options.deviceAccess, options.browserAccess), options.arm)}</t3_code_instructions>`,
     ),
   );
   const nativeTools = input

@@ -9,6 +9,7 @@ import {
   T3_MCP_BEARER_ENV,
   T3_MCP_URL_ENV,
   T3_PI_RUNTIME_MODE_ENV,
+  T3_PI_TOOL_GUIDANCE_ENV,
   T3_PI_MCP_EXTENSION_PATH_ENV,
 } from "./mcpExtensionSource.ts";
 
@@ -297,6 +298,7 @@ export function buildPiRpcLaunch(input: {
   delete environment[T3_MCP_URL_ENV];
   delete environment[T3_MCP_BEARER_ENV];
   delete environment[T3_PI_MCP_EXTENSION_PATH_ENV];
+  delete environment[T3_PI_TOOL_GUIDANCE_ENV];
 
   return {
     args,
@@ -317,6 +319,10 @@ export function buildPiRpcLaunch(input: {
             [T3_MCP_BEARER_ENV]: bearerTokenFromAuthorizationHeader(
               input.mcpSession.authorizationHeader,
             ),
+            [T3_PI_TOOL_GUIDANCE_ENV]: [
+              ...(input.mcpSession.browserToolsAvailable ? ["preview"] : []),
+              ...(input.mcpSession.capabilities?.has("device") === true ? ["device"] : []),
+            ].join(","),
           }
         : {}),
     },
