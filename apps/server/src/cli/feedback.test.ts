@@ -19,7 +19,7 @@ import { vi } from "vite-plus/test";
 import { makeCli } from "../binCli.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import { FEEDBACK_OFF_MESSAGE, T3_CLI_COMMANDS } from "../feedback/FeedbackReport.ts";
-import * as McpBridge from "../mcp/AcpMcpStdioBridge.ts";
+import * as McpBridge from "../mcp/McpToolSession.ts";
 import {
   makePersistedServerRuntimeState,
   persistServerRuntimeState,
@@ -58,7 +58,7 @@ it("feedback subjects name every listed t3 command", () => {
 });
 
 const hidden = (tool: string) =>
-  new McpBridge.AcpMcpBridgeError({
+  new McpBridge.McpToolSessionError({
     message: "T3 Code MCP tools/call failed.",
     rpcError: { code: -32602, message: `Tool '${tool}' not found` },
   });
@@ -111,7 +111,7 @@ it.effect("points to Labs only when the server hides the feedback tool", () =>
         args: submit,
         call: () =>
           Effect.fail(
-            new McpBridge.AcpMcpBridgeError({ message: "fetch failed: connection refused" }),
+            new McpBridge.McpToolSessionError({ message: "fetch failed: connection refused" }),
           ),
         stderr: `Could not reach the T3 Code server at ${runtimeState.origin}.`,
       },

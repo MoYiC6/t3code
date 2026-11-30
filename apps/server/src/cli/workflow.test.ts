@@ -14,7 +14,7 @@ import * as TestConsole from "effect/testing/TestConsole";
 import { Command } from "effect/cli";
 import { vi } from "vite-plus/test";
 
-import * as McpBridge from "../mcp/AcpMcpStdioBridge.ts";
+import * as McpBridge from "../mcp/McpToolSession.ts";
 import {
   makePersistedServerRuntimeState,
   persistServerRuntimeState,
@@ -157,7 +157,7 @@ it.effect("reports what the server refused instead of calling it unreachable", (
 
     const refused = yield* runCli(["start", "review", "--key", "r1"], () =>
       Effect.fail(
-        new McpBridge.AcpMcpBridgeError({
+        new McpBridge.McpToolSessionError({
           message: "T3 Code MCP tools/call failed.",
           rpcError: {
             code: -32602,
@@ -173,7 +173,7 @@ it.effect("reports what the server refused instead of calling it unreachable", (
     );
 
     const unreachable = yield* runCli(["start", "review", "--key", "pr-1"], () =>
-      Effect.fail(new McpBridge.AcpMcpBridgeError({ message: "fetch failed" })),
+      Effect.fail(new McpBridge.McpToolSessionError({ message: "fetch failed" })),
     );
     assert.strictEqual(unreachable.error?._tag, "ThreadServerUnreachableError");
   }),
@@ -223,7 +223,7 @@ it.effect("signal from an agent's shell answers in the name of the agent's threa
         { T3CODE_THREAD_ID: "gone" },
         (tool: string) =>
           tool === "t3_thread_read"
-            ? Effect.fail(new McpBridge.AcpMcpBridgeError({ message: "Thread not found." }))
+            ? Effect.fail(new McpBridge.McpToolSessionError({ message: "Thread not found." }))
             : delivered,
       ],
       [{}, () => delivered],
