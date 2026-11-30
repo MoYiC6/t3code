@@ -86,7 +86,7 @@ export function getComposerProviderState(input: ComposerProviderStateInput): Com
     promptInjectionState = "none",
     includePlanAgent,
   } = input;
-  if (keepsUnavailableModelOptions(provider, model)) {
+  if (keepsUnavailableModelOptions(provider)) {
     if (resolveSelectableModel(provider, model, models) === null) {
       const preservedOptions = modelOptions?.filter(
         (option) => includePlanAgent || option.id !== "agent" || option.value !== "plan",
