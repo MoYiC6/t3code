@@ -4,7 +4,6 @@ import type {
   ResolvedMcpServer,
   ThreadId,
 } from "@t3tools/contracts";
-import type * as Effect from "effect/Effect";
 
 /**
  * Sent by MCP clients that cannot defer tools themselves. `"deferred"` lists a core set plus
@@ -57,8 +56,6 @@ export interface McpProviderSessionConfig {
   readonly browserToolsAvailable: boolean;
   readonly capabilities?: ReadonlySet<string>;
   readonly agentDeviceEnvironment?: Readonly<Record<string, string>>;
-  /** True while a delegated task this thread started will wake it with its result. */
-  readonly hasPendingWake?: Effect.Effect<boolean>;
   /** The user's servers and skill switches; absent means none. */
   readonly tools?: McpProviderSessionTools;
 }

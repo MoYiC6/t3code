@@ -4,7 +4,6 @@ import * as SchemaTransformation from "effect/SchemaTransformation";
 
 import { AuthMcpClientAccess } from "./auth.ts";
 import {
-  ContextTransferId,
   EnvironmentId,
   IsoDateTime,
   MessageId,
@@ -13,13 +12,12 @@ import {
   PositiveInt,
   ProjectId,
   RunId,
-  RuntimeRequestId,
   SecretRef,
   ThreadId,
   TrimmedNonEmptyString,
   TurnItemId,
 } from "./baseSchemas.ts";
-import { ProviderInteractionMode, ProviderRequestKind, RuntimeMode } from "./providerPolicy.ts";
+import { ProviderInteractionMode, RuntimeMode } from "./providerPolicy.ts";
 import { PullRequestState } from "./pullRequest.ts";
 import {
   ThreadLinkedPullRequest,
@@ -32,7 +30,6 @@ import { LastThreadTitleRegeneration, ThreadTitleRegeneration } from "./threadTi
 import {
   OrchestrationV2Actor,
   OrchestrationV2CreationSource,
-  OrchestrationV2DelegatedFrom,
   OrchestrationV2RunStatus,
   OrchestrationV2TurnItemStatus,
 } from "./orchestrationV2.ts";
@@ -104,91 +101,11 @@ export const OrchestratorMcpInteractionMode = Schema.Union([
 ]);
 export type OrchestratorMcpInteractionMode = typeof OrchestratorMcpInteractionMode.Type;
 
-export const OrchestratorMcpTaskRole = Schema.Literals([
-  "implementation",
-  "research",
-  "review",
-  "design",
-  "test",
-  "general",
-]);
-export type OrchestratorMcpTaskRole = typeof OrchestratorMcpTaskRole.Type;
-
-export const OrchestratorMcpDelegatedTaskStatus = Schema.Literals([
-  "queued",
-  "starting",
-  "running",
-  "waiting",
-  "completed",
-  "failed",
-  "cancelled",
-  "interrupted",
-]);
-export type OrchestratorMcpDelegatedTaskStatus = typeof OrchestratorMcpDelegatedTaskStatus.Type;
-
-export const OrchestratorMcpTerminalDelegatedTaskStatus = Schema.Literals([
-  "completed",
-  "failed",
-  "cancelled",
-  "interrupted",
-]);
-export type OrchestratorMcpTerminalDelegatedTaskStatus =
-  typeof OrchestratorMcpTerminalDelegatedTaskStatus.Type;
-
-// Set only on results for still-running tasks whose completion will wake the parent.
-export const ORCHESTRATOR_MCP_RUNNING_TASK_NEXT =
-  "Completion wakes this thread. Do not wait on it or poll it. Continue other work, and end your turn when none is left.";
-// A string, not a literal: linked environments on other versions send their own wording.
-const OrchestratorMcpRunningTaskNext = Schema.String;
-
 // Optional: linked environments on older versions omit it.
 const OrchestratorMcpExecutedModel = Schema.NullOr(Schema.String).annotate({
   description:
     "Model the provider reported running, or null when unavailable. Can differ from the requested `model`.",
 });
-
-export const OrchestratorMcpDelegateTaskResult = Schema.Struct({
-  taskId: NodeId,
-  /** Null for a task that runs in a linked environment; see `remoteChild`. */
-  childThreadId: Schema.NullOr(ThreadId),
-  /** The linked environment and thread a remote task runs as. */
-  remoteChild: Schema.optional(
-    Schema.Struct({ environmentId: EnvironmentId, threadId: ThreadId, label: Schema.String }),
-  ),
-  link: Schema.optional(Schema.String),
-  childRunId: Schema.NullOr(RunId),
-  childNodeId: NodeId,
-  status: OrchestratorMcpDelegatedTaskStatus.annotate({
-    description:
-      "starting means the child's provider has not started its turn yet, so no work has begun.",
-  }),
-  workState: Schema.Literals(["working", "waiting_for_children", "result_available"]),
-  hasPendingChildRuns: Schema.Boolean,
-  latestTerminalRunId: Schema.NullOr(RunId),
-  latestTerminalStatus: Schema.NullOr(OrchestratorMcpTerminalDelegatedTaskStatus),
-  latestTerminalSummary: Schema.NullOr(Schema.String),
-  latestTerminalResultContextTransferId: Schema.NullOr(ContextTransferId),
-  providerInstanceId: ProviderInstanceId,
-  model: Schema.NullOr(Schema.String),
-  executedModel: Schema.optional(OrchestratorMcpExecutedModel),
-  options: Schema.optional(Schema.Array(ProviderOptionSelection)),
-  summary: Schema.NullOr(Schema.String),
-  resultContextTransferId: Schema.NullOr(ContextTransferId),
-  hasPendingQuestion: Schema.Boolean.annotate({
-    description:
-      "A question blocks the child and ends a wait. Answer via `t3_pending_request` on `childThreadId`, or the user does.",
-  }),
-  pendingApproval: Schema.NullOr(
-    Schema.Struct({ requestId: RuntimeRequestId, kind: ProviderRequestKind, runId: RunId }),
-  ).annotate({
-    description: "Oldest pending approval, or null. Ends a wait. Grants no approval rights.",
-  }),
-  waitTimedOut: Schema.Boolean.annotate({
-    description: "True only on the timed-out wait call. The child keeps running.",
-  }),
-  next: Schema.optional(OrchestratorMcpRunningTaskNext),
-});
-export type OrchestratorMcpDelegateTaskResult = typeof OrchestratorMcpDelegateTaskResult.Type;
 
 export const OrchestratorMcpCreateThreadRequest = Schema.Struct({
   prompt: Schema.optional(OrchestratorMcpPrompt),
@@ -208,11 +125,18 @@ export const OrchestratorMcpCreateThreadsInput = Schema.Struct({
 });
 export type OrchestratorMcpCreateThreadsInput = typeof OrchestratorMcpCreateThreadsInput.Type;
 
-export const OrchestratorMcpCreatedThreadStatus = Schema.Union([
-  Schema.Literal("idle"),
-  Schema.Literal("preparing"),
-  OrchestratorMcpDelegatedTaskStatus,
-  Schema.Literal("rolled_back"),
+export const OrchestratorMcpCreatedThreadStatus = Schema.Literals([
+  "idle",
+  "preparing",
+  "queued",
+  "starting",
+  "running",
+  "waiting",
+  "completed",
+  "failed",
+  "cancelled",
+  "interrupted",
+  "rolled_back",
 ]);
 export type OrchestratorMcpCreatedThreadStatus = typeof OrchestratorMcpCreatedThreadStatus.Type;
 
@@ -340,8 +264,6 @@ export const OrchestratorMcpThreadListItem = Schema.Struct({
   pendingBackgroundTasks: Schema.optional(Schema.Array(OrchestratorMcpThreadBackgroundTask)),
   parentThreadId: Schema.NullOr(ThreadId),
   relationshipToParent: Schema.NullOr(Schema.Literals(["fork", "subagent"])),
-  /** The linked environment's thread that delegated this one; absent otherwise. */
-  delegatedFrom: Schema.optional(OrchestrationV2DelegatedFrom),
   itemCount: NonNegativeInt,
   createdAt: IsoDateTime,
   updatedAt: IsoDateTime,
@@ -399,8 +321,6 @@ export const OrchestratorMcpThreadDetail = Schema.Struct({
   worktreePath: Schema.NullOr(Schema.String),
   parentThreadId: Schema.NullOr(ThreadId),
   relationshipToParent: Schema.NullOr(Schema.Literals(["fork", "subagent"])),
-  /** The linked environment's thread that delegated this one; absent otherwise. */
-  delegatedFrom: Schema.optional(OrchestrationV2DelegatedFrom),
   runCount: NonNegativeInt,
   itemCount: NonNegativeInt,
   pendingRequestCount: NonNegativeInt,
@@ -491,7 +411,6 @@ export const OrchestratorMcpThreadSendResult = Schema.Struct({
   link: Schema.optional(Schema.String),
   messageId: MessageId,
   runId: RunId,
-  taskId: Schema.optional(NodeId),
   status: OrchestrationV2RunStatus,
   delivery: Schema.Literals(["started", "queued", "steered", "restarted"]),
 });
@@ -505,7 +424,7 @@ export const OrchestratorMcpThreadWaitInput = Schema.Struct({
   untilDelegatedWorkSettled: Schema.optional(
     Schema.Boolean.annotate({
       description:
-        "Also wait for its delegated and background tasks and their completions to settle. `resultRun` then names the run with its final answer.",
+        "Also wait for its background tasks and subagents to settle. `resultRun` then names the run with its final answer.",
     }),
   ),
   untilOutput: Schema.optional(
@@ -522,7 +441,6 @@ export const OrchestratorMcpThreadWaitResult = Schema.Struct({
   runId: Schema.NullOr(RunId),
   status: OrchestratorMcpThreadStatus,
   timedOut: Schema.Boolean,
-  next: Schema.optional(OrchestratorMcpRunningTaskNext),
   /** With untilDelegatedWorkSettled, once settled: the run whose reply is the thread's result. */
   resultRun: Schema.optional(Schema.Struct({ runId: RunId, status: OrchestrationV2RunStatus })),
   /** What the run returned against the `outputSchema` it was sent with. Absent until submitted. */
@@ -538,7 +456,7 @@ export const OrchestratorMcpThreadInterruptInput = Schema.Struct({
   /**
    * Stop the thread as its Stop button does instead: interrupt its running
    * turn whichever run that is, hold its queued messages, end its pull request
-   * watches and stop every task it delegated. `runId` is then not used.
+   * watches. `runId` is then not used.
    */
   stop: Schema.optional(Schema.Boolean),
   clientRequestId: Schema.optional(OrchestratorMcpClientRequestId),

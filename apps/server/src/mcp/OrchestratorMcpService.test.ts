@@ -1279,36 +1279,6 @@ describe("OrchestratorMcpService thread stop", () => {
         const before = yield* orchestrator.getThreadProjection(threadId);
         const runningRun = before.runs.find((run) => run.status === "running")!;
         assert.equal(before.runs.filter((run) => run.status === "queued").length, queued ? 1 : 0);
-        // A task the thread delegated, running when the thread is stopped.
-        const childRunning = yield* orchestrator.streamDomainEvents.pipe(
-          Stream.filter(
-            (event) =>
-              event.type === "provider-turn.updated" &&
-              event.threadId !== threadId &&
-              event.payload.status === "running",
-          ),
-          Stream.take(1),
-          Stream.runDrain,
-          Effect.forkScoped,
-        );
-        yield* orchestrator.dispatch({
-          type: "delegated_task.request",
-          commandId: CommandId.make("delegate"),
-          parentThreadId: threadId,
-          parentRunId: runningRun.id,
-          parentNodeId: runningRun.rootNodeId!,
-          task: "child work",
-          modelSelection,
-          runtimeMode: "full-access",
-          interactionMode: "default",
-          completionWake: "always",
-          createdBy: "agent",
-          creationSource: "mcp",
-        });
-        yield* worker.drain();
-        yield* Fiber.join(childRunning);
-        const childThreadId = (yield* orchestrator.getThreadProjection(threadId)).subagents[0]!
-          .childThreadId!;
 
         const stopped = yield* service.interruptThread(client, {
           threadId,
@@ -1321,7 +1291,7 @@ describe("OrchestratorMcpService thread stop", () => {
           runId: runningRun.id,
           status: "interrupt_requested",
         });
-        // An agent's Stop must not read as the user's, on its thread or a task it delegated.
+        // An agent's Stop must not read as the user's.
         const interruptMessages = (id: ThreadId) =>
           orchestrator
             .getThreadProjection(id)
@@ -1333,7 +1303,6 @@ describe("OrchestratorMcpService thread stop", () => {
               ),
             );
         assert.deepEqual(yield* interruptMessages(threadId), [stop.message]);
-        assert.deepEqual(yield* interruptMessages(childThreadId), [stop.message]);
       }).pipe(Effect.provide(layerTest));
     }),
   );
