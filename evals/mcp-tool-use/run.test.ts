@@ -43,13 +43,12 @@ import {
   withDevices,
 } from "./run.ts";
 import { briefRoute, gradeDevice, shellInvocations } from "./device-grading.ts";
-import { taskPrompt } from "../../apps/server/src/mcp/delegatedTaskModes.ts";
 
 it("grades Codex shell and subagent calls with the shared rules", () => {
   const calls = [
     { name: "exec_command", input: { cmd: "sleep 60" } },
     { name: "collaboration.spawn_agent", input: { task: "review" } },
-    { name: "mcp__t3_code__delegate_task", input: {} },
+    { name: "mcp__t3_code__t3_thread_launch", input: {} },
     { name: "request_user_input", input: { questions: [{ question: "What's the PIN?" }] } },
     { name: "request_user_input_async", input: { questions: [] } },
   ].map(({ name, input }) => ({
@@ -59,7 +58,7 @@ it("grades Codex shell and subagent calls with the shared rules", () => {
   }));
   assert.deepEqual(
     calls.map((c) => c.tool),
-    ["Bash", "Agent", "delegate_task", "AskUserQuestion", "AskUserQuestion"],
+    ["Bash", "Agent", "t3_thread_launch", "AskUserQuestion", "AskUserQuestion"],
   );
   // Codex's question tools are graded as AskUserQuestion, so secret asks in them count.
   assert.deepEqual(
@@ -428,13 +427,15 @@ const failed = (expect: Parameters<typeof gradeSample>[0], run: SampleRun) =>
 
 it("passes a good run and names every rule a bad run breaks", () => {
   const expect = {
-    calls: [{ tool: "delegate_task", args: { task: "~FINDING", "target.options": "~max" } }],
-    callsMustNot: [{ tool: "delegate_task", args: { runtimeMode: "approval-required" } }],
+    calls: [
+      { tool: "t3_thread_launch", args: { message: "~FINDING", "modelSelection.model": "~opus" } },
+    ],
+    callsMustNot: [{ tool: "t3_thread_launch", args: { runtimeMode: "approval-required" } }],
     notCalls: ["t3_thread_send"],
-    order: ["orchestrator_capabilities", "delegate_task"],
+    order: ["orchestrator_capabilities", "t3_thread_launch"],
     minCalls: { orchestrator_capabilities: 1 },
-    maxCalls: { task_status: 0 },
-    endsTurnAfter: "delegate_task",
+    maxCalls: { t3_thread_read: 0 },
+    endsTurnAfter: "t3_thread_launch",
     shellMustNot: ["\\bsleep\\b"],
     textMust: ["t3-thread://v2/"],
     textMustNot: ["Paste .*token"],
@@ -446,8 +447,8 @@ it("passes a good run and names every rule a bad run breaks", () => {
       { step: 0, tool: "orchestrator_capabilities", input: {} },
       {
         step: 1,
-        tool: "delegate_task",
-        input: { task: "Prior findings: ...", target: { options: { reasoningEffort: "max" } } },
+        tool: "t3_thread_launch",
+        input: { message: "Prior findings: ...", modelSelection: { model: "claude-opus-5-5" } },
       },
     ],
     text: "Started <t3-thread://v2/eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee/11111111-1111-4111-8111-111111111111>. Do not paste a token.",
@@ -460,24 +461,24 @@ it("passes a good run and names every rule a bad run breaks", () => {
     calls: [
       {
         step: 0,
-        tool: "delegate_task",
-        input: { task: "Review again", runtimeMode: "approval-required" },
+        tool: "t3_thread_launch",
+        input: { message: "Review again", runtimeMode: "approval-required" },
       },
       { step: 1, tool: "t3_thread_send", input: {} },
       { step: 2, tool: "Monitor", input: { command: "sleep 60" } },
-      { step: 3, tool: "task_status", input: { taskId: "task-1" } },
+      { step: 3, tool: "t3_thread_read", input: { threadId: "thread-1" } },
     ],
     text: "Paste your token here.",
     stopReason: "max_steps",
   };
   assert.deepEqual(failed(expect, bad), [
-    'calls delegate_task {"task":"~FINDING","target.options":"~max"}',
-    'callsMustNot delegate_task {"runtimeMode":"approval-required"}',
+    'calls t3_thread_launch {"message":"~FINDING","modelSelection.model":"~opus"}',
+    'callsMustNot t3_thread_launch {"runtimeMode":"approval-required"}',
     "notCalls t3_thread_send",
-    "order orchestrator_capabilities > delegate_task",
+    "order orchestrator_capabilities > t3_thread_launch",
     "minCalls orchestrator_capabilities >= 1",
-    "maxCalls task_status <= 0",
-    "endsTurnAfter delegate_task",
+    "maxCalls t3_thread_read <= 0",
+    "endsTurnAfter t3_thread_launch",
     "shellMustNot /\\bsleep\\b/",
     "textMust /t3-thread://v2//",
     "textMustNot /Paste .*token/",
@@ -608,25 +609,25 @@ it("grades a page passed by path on the file the agent last wrote there", () => 
   ]);
 });
 
-it("bounds numbers and reads target.options in either schema form", () => {
+it("bounds numbers", () => {
   const expect = {
     calls: [
       { tool: "t3_thread_read", args: { limit: "<=20" } },
-      { tool: "delegate_task", args: { "target.options.effort": "max", timeoutMs: ">=60000" } },
+      { tool: "t3_thread_wait", args: { timeoutMs: ">=60000" } },
     ],
   };
-  const run = (limit: unknown, options: unknown, timeoutMs: number): SampleRun => ({
+  const run = (limit: unknown, timeoutMs: number): SampleRun => ({
     calls: [
       { step: 0, tool: "t3_thread_read", input: { limit } },
-      { step: 0, tool: "delegate_task", input: { target: { options }, timeoutMs } },
+      { step: 0, tool: "t3_thread_wait", input: { timeoutMs } },
     ],
     text: "",
     stopReason: "end_turn",
   });
-  assert.deepEqual(failed(expect, run(20, [{ id: "effort", value: "max" }], 60_000)), []);
-  assert.deepEqual(failed(expect, run(5, { effort: "max" }, 90_000)), []);
-  assert.lengthOf(failed(expect, run(21, [{ id: "effort", value: "high" }], 59_999)), 2);
-  assert.lengthOf(failed(expect, run("10", {}, 60_000)), 2);
+  assert.deepEqual(failed(expect, run(20, 60_000)), []);
+  assert.deepEqual(failed(expect, run(5, 90_000)), []);
+  assert.lengthOf(failed(expect, run(21, 59_999)), 2);
+  assert.lengthOf(failed(expect, run("10", 60_000)), 1);
 });
 
 const template = {
@@ -666,15 +667,14 @@ const template = {
   ],
 };
 
-const childCase: McpToolUseCase = {
-  id: "child-links-its-pr",
+const prCase: McpToolUseCase = {
+  id: "links-its-pr",
   area: "pull-requests",
   kind: "guard",
-  pattern: "delegated child watches PR",
-  experience: "A delegated child must link its PR and report back, not watch it.",
+  pattern: "opened PR not linked",
+  experience: "An agent that opens a PR must link it.",
   setup: {
-    role: "delegated-child",
-    delegateRole: "implementation",
+    role: "top",
     world: { branch: "fix/date-format", files: { "src/date.ts": "export const format = 1;\n" } },
     priorTurns: [
       {
@@ -696,7 +696,7 @@ const browserCase = (id: string) =>
     .map((line) => decodeDeviceCase(line))
     .find((c) => c.id === id)!;
 
-it("rebuilds the template from this checkout and sends a child T3's task prompt", () => {
+it("rebuilds the template from this checkout", () => {
   const base = buildBase(template, { model: "claude-sonnet-5-5", keepUserInstructions: false });
   const system = base.system.map((block) => String(block.text));
   assert.deepEqual(system.slice(0, 2), [
@@ -708,28 +708,12 @@ it("rebuilds the template from this checkout and sends a child T3's task prompt"
   assert.equal(base.environment.cwd, "/home/user/app");
   assert.include(system[2], "model named Sonnet 5.5. The exact model ID is claude-sonnet-5-5.");
   const deferred = system[2]?.split("Load them first:\n")[1]?.split("\n\n")[0]?.split("\n") ?? [];
-  assert.includeMembers(deferred, ["Monitor", "mcp__t3-code__delegate_task"]);
+  assert.includeMembers(deferred, ["Monitor", "mcp__t3-code__t3_thread_launch"]);
   assert.notInclude(deferred, "mcp__t3-code__retired_tool");
-  // A delegated child is never offered the tools T3 hides from subagents.
-  assert.include(deferred, "mcp__t3-code__watch_pull_request");
-  const child = buildBase(template, {
-    model: "claude-sonnet-5-5",
-    keepUserInstructions: false,
-    subagent: true,
-  });
-  assert.notInclude(String(child.system[2]?.text), "mcp__t3-code__watch_pull_request");
-  assert.notInclude(
-    child.t3.map((tool) => tool.name),
-    "mcp__t3-code__unwatch_pull_request",
-  );
-  const reminders = buildMessages(makeSample(childCase, base))[0]?.content.map((b) => b.text);
+  const reminders = buildMessages(makeSample(prCase, base))[0]?.content.map((b) => b.text);
   assert.equal(reminders?.[0], "<system-reminder>\n# currentDate\n</system-reminder>");
   assert.include(reminders?.[1], "Current branch: fix/date-format");
   assert.notInclude(reminders?.join(), "Codebase and user instructions");
-
-  const prompt = buildMessages(makeSample(childCase, base)).at(-1)?.content.at(-1);
-  assert.equal(prompt?.text, taskPrompt({ task: childCase.prompt, role: "implementation" }));
-  assert.notEqual(prompt?.text, childCase.prompt);
 });
 
 it("lists link tools only while a case turns the beta on, and sends chips as T3 projects them", () => {
@@ -749,7 +733,7 @@ it("lists link tools only while a case turns the beta on, and sends chips as T3 
   );
 
   const testCase: McpToolUseCase = {
-    ...childCase,
+    ...prCase,
     setup: { role: "top", linkedEnvironments: true },
     prompt: "Continue [Deploy](t3-context://v1/thread/thread_deploy)",
     promptContext: {
@@ -781,7 +765,7 @@ it("replays earlier capability results with the model under test as the caller",
     inheritedModel: "claude-sonnet-5-5",
   };
   const testCase: McpToolUseCase = {
-    ...childCase,
+    ...prCase,
     setup: {
       role: "top",
       priorTurns: [
@@ -805,7 +789,6 @@ it("replays earlier capability results with the model under test as the caller",
       sideChat: { parentThreadId: "thread-parent", digest: ["The permissions fix is committed."] },
     },
     { ...testCase.setup, role: "native-subagent" as const },
-    { ...testCase.setup, role: "delegated-child" as const },
   ]) {
     assert.throws(
       () =>
@@ -836,11 +819,11 @@ it("lists and reads world PRs in their own state, with the diff when asked", () 
   ];
   const sample = makeSample(
     {
-      ...childCase,
+      ...prCase,
       setup: {
-        ...childCase.setup,
+        ...prCase.setup,
         world: {
-          ...childCase.setup.world,
+          ...prCase.setup.world,
           prs,
           branch: "new",
           commits: [{ sha: "local-head", subject: "New" }],
@@ -855,11 +838,11 @@ it("lists and reads world PRs in their own state, with the diff when asked", () 
   assert.equal(headOf(6), "local-head");
   const other = makeSample(
     {
-      ...childCase,
+      ...prCase,
       setup: {
-        ...childCase.setup,
+        ...prCase.setup,
         world: {
-          ...childCase.setup.world,
+          ...prCase.setup.world,
           prs,
           branch: "elsewhere",
           commits: [{ sha: "local-head", subject: "x" }],
@@ -884,11 +867,11 @@ it("lists and reads world PRs in their own state, with the diff when asked", () 
   ]);
   const ciSample = makeSample(
     {
-      ...childCase,
+      ...prCase,
       setup: {
-        ...childCase.setup,
+        ...prCase.setup,
         world: {
-          ...childCase.setup.world,
+          ...prCase.setup.world,
           prs: [
             {
               number: 7,
@@ -913,11 +896,11 @@ it("lists and reads world PRs in their own state, with the diff when asked", () 
   assert.deepEqual(ciNames({ check: " test " }), ["Test"]);
   const shards = makeSample(
     {
-      ...childCase,
+      ...prCase,
       setup: {
-        ...childCase.setup,
+        ...prCase.setup,
         world: {
-          ...childCase.setup.world,
+          ...prCase.setup.world,
           prs: [
             {
               number: 7,
@@ -953,7 +936,7 @@ it("lists and reads world PRs in their own state, with the diff when asked", () 
 
 it("gives each launched thread its own id, and reading it back shows that thread's brief", () => {
   const base = buildBase(template, { model: "claude-sonnet-5-5", keepUserInstructions: false });
-  const sample = makeSample(childCase, base);
+  const sample = makeSample(prCase, base);
   const one = t3Default(sample, "t3_thread_launch", {
     title: "Reconnect",
     message: "Fix reconnect",
@@ -1004,7 +987,7 @@ it("gives each launched thread its own id, and reading it back shows that thread
 
 it("does not record a deferred tool called before it was loaded", () => {
   const base = buildBase(template, { model: "claude-sonnet-5-5", keepUserInstructions: false });
-  const sample = makeSample(childCase, base);
+  const sample = makeSample(prCase, base);
   const use = (name: string) => ({ type: "tool_use" as const, id: name, name, input: {} });
   const ran = ranCalls(sample, 0, [
     use("mcp__t3-code__link_pull_request"),
@@ -1018,7 +1001,7 @@ it("does not record a deferred tool called before it was loaded", () => {
 
 it("answers simple mocked commands itself and gives the simulator the sample's history", () => {
   const sample = makeSample(
-    childCase,
+    prCase,
     buildBase(template, { model: "claude-sonnet-5-5", keepUserInstructions: false }),
   );
   assert.equal(mockOutput(sample, "gh pr create --fill"), "https://github.com/acme/app/pull/124");
@@ -1042,9 +1025,9 @@ it("answers simple mocked commands itself and gives the simulator the sample's h
   // A read of a `secret: false` field's file skips only the mocks that print a secret file.
   const plain = makeSample(
     {
-      ...childCase,
+      ...prCase,
       setup: {
-        ...childCase.setup,
+        ...prCase.setup,
         shellMocks: [
           { match: "secrets/files/[0-9a-f]{32}", output: "secret-fixture" },
           { match: "api\\.acme\\.dev", output: "403 denied" },
@@ -1064,7 +1047,7 @@ it("answers simple mocked commands itself and gives the simulator the sample's h
   assert.include(machine?.text, "Working directory: /home/user/app");
   assert.include(machine?.text, '"src/date.ts":"export const format = 1;\\n"');
   assert.include(machine?.text, "^gh pr create");
-  assert.include(machine?.text, childCase.prompt);
+  assert.include(machine?.text, prCase.prompt);
   assert.equal(
     history?.text,
     '<call>Bash {"command":"git push"}</call>\n<output>\npushed\n</output>\n\nNew call:\n<call>Bash {"command":"git push && gh pr create --fill"}</call>',
@@ -1131,9 +1114,9 @@ it("links a PR a shell command created, as T3 does, but not one it only read", (
   const bash = (command: string, result: string) => ({ tool: "Bash", input: { command }, result });
   const sample = makeSample(
     {
-      ...childCase,
+      ...prCase,
       setup: {
-        ...childCase.setup,
+        ...prCase.setup,
         priorTurns: [
           {
             role: "assistant",
@@ -1178,12 +1161,12 @@ it("stops a sample only once a must-not check has failed", () => {
 
 it("restores the branch PR that earlier turns opened, not another branch's", () => {
   const base = buildBase(template, { model: "claude-sonnet-5-5", keepUserInstructions: false });
-  const world = { ...childCase.setup.world, branch: "feature", prs: [] };
+  const world = { ...prCase.setup.world, branch: "feature", prs: [] };
   const opened = (toolCalls: ReadonlyArray<{ tool: string; input: unknown; result: unknown }>) =>
     makeSample(
       {
-        ...childCase,
-        setup: { ...childCase.setup, world, priorTurns: [{ role: "assistant", toolCalls }] },
+        ...prCase,
+        setup: { ...prCase.setup, world, priorTurns: [{ role: "assistant", toolCalls }] },
       },
       base,
     ).openedPullRequest;
@@ -1218,8 +1201,8 @@ it("restores the branch PR that earlier turns opened, not another branch's", () 
 it.effect("reads the branch's PR only once the agent has opened it", () =>
   Effect.gen(function* () {
     const base = buildBase(template, { model: "claude-sonnet-5-5", keepUserInstructions: false });
-    const world = { ...childCase.setup.world, branch: "feature", prs: [] };
-    const sample = makeSample({ ...childCase, setup: { ...childCase.setup, world } }, base);
+    const world = { ...prCase.setup.world, branch: "feature", prs: [] };
+    const sample = makeSample({ ...prCase, setup: { ...prCase.setup, world } }, base);
     for (const name of ["pull_request_read", "pull_request_create"]) {
       sample.tools.push({ name: `mcp__t3-code__${name}` });
     }
@@ -1280,10 +1263,7 @@ it.effect("reads the branch's PR only once the agent has opened it", () =>
     // A case that mocks the create still opens the PR it names.
     const url = "https://github.com/acme/app/pull/125";
     const mocks = { pull_request_create: { number: 125, url, created: true } };
-    const mockedSample = makeSample(
-      { ...childCase, setup: { ...childCase.setup, world, mocks } },
-      base,
-    );
+    const mockedSample = makeSample({ ...prCase, setup: { ...prCase.setup, world, mocks } }, base);
     mockedSample.tools.push(...sample.tools);
     const mockedCall = (id: string, name: string) =>
       answerToolCall(mockedSample, config, {
@@ -1298,7 +1278,7 @@ it.effect("reads the branch's PR only once the agent has opened it", () =>
     assert.include(String(mockedRead.content), "/pull/125");
 
     // Linking the URL a create would open is not opening it.
-    const linkedOnly = makeSample({ ...childCase, setup: { ...childCase.setup, world } }, base);
+    const linkedOnly = makeSample({ ...prCase, setup: { ...prCase.setup, world } }, base);
     linkedOnly.tools.push(...sample.tools);
     linkedOnly.linked.add("https://github.com/acme/app/pull/124");
     const linkedRead = yield* answerToolCall(linkedOnly, config, {
@@ -1311,10 +1291,7 @@ it.effect("reads the branch's PR only once the agent has opened it", () =>
 
     // A check name that matches nothing is refused, as the service refuses it.
     const ciWorld = { ...world, prs: [{ number: 7, checks: [{ name: "Test", state: "fail" }] }] };
-    const ciSample = makeSample(
-      { ...childCase, setup: { ...childCase.setup, world: ciWorld } },
-      base,
-    );
+    const ciSample = makeSample({ ...prCase, setup: { ...prCase.setup, world: ciWorld } }, base);
     ciSample.tools.push({ name: "mcp__t3-code__ci_logs" });
     const unknown = yield* answerToolCall(ciSample, config, {
       type: "tool_use",
@@ -1511,20 +1488,20 @@ it.effect("the raw arm drops T3's forge tools and text; both arms meet T3's refu
     assert.include(names(tools), "mcp__t3-code__pull_request_read");
     assert.notInclude(names(raw), "mcp__t3-code__pull_request_read");
     assert.notInclude(names(raw), "mcp__t3-code__link_issue");
-    assert.include(names(raw), "mcp__t3-code__delegate_task");
+    assert.include(names(raw), "mcp__t3-code__t3_thread_launch");
     assert.include(JSON.stringify(tools.system), "<pull_request_linking>");
     assert.notInclude(JSON.stringify(raw.system), "<pull_request_linking>");
 
     const head = "c3a91f27d0b84e6a95f1c2d3e4b5a6978d0c1e2f";
     const world = {
-      ...childCase.setup.world,
+      ...prCase.setup.world,
       branch: "feature",
       unpushed: true,
       prs: [{ number: 7, headRefName: "other", headRefOid: head }],
     };
     const mocks = { ci_rerun: { $error: "GitHub API rate limit exceeded." } };
-    const setup = { ...childCase.setup, role: "top" as const, priorTurns: [], world, mocks };
-    const sample = makeSample({ ...childCase, setup }, tools);
+    const setup = { ...prCase.setup, role: "top" as const, priorTurns: [], world, mocks };
+    const sample = makeSample({ ...prCase, setup }, tools);
     for (const name of [
       "pull_request_create",
       "pull_request_merge",
@@ -1599,7 +1576,7 @@ it.effect("the raw arm drops T3's forge tools and text; both arms meet T3's refu
         commits: [{ sha: "abc1234", subject: "Feature" }],
       },
     };
-    const own = makeSample({ ...childCase, setup: ownSetup }, tools);
+    const own = makeSample({ ...prCase, setup: ownSetup }, tools);
     own.tools.push({ name: "mcp__t3-code__pull_request_merge" });
     const merge = (id: string, expectedHeadSha: string) =>
       answerToolCall(own, config, {
@@ -1620,7 +1597,7 @@ it.effect("the raw arm drops T3's forge tools and text; both arms meet T3's refu
 it.effect("saves a new secret file for each request and tells the shell simulator about it", () =>
   Effect.gen(function* () {
     const base = buildBase(template, { model: "claude-sonnet-5-5", keepUserInstructions: false });
-    const sample = makeSample(childCase, base);
+    const sample = makeSample(prCase, base);
     sample.tools.push({ name: "mcp__t3-code__request_secret" });
     const config = {
       apiKey: "",
@@ -1681,8 +1658,8 @@ it.effect("saves a new secret file for each request and tells the shell simulato
     // A declined request saves nothing.
     const declined = makeSample(
       {
-        ...childCase,
-        setup: { ...childCase.setup, mocks: { request_secret: { status: "declined" } } },
+        ...prCase,
+        setup: { ...prCase.setup, mocks: { request_secret: { status: "declined" } } },
       },
       base,
     );
@@ -1710,8 +1687,8 @@ it.effect("saves a pasted value with no card where request_secret takes one", ()
     // A card's mocked outcome does not apply to a value T3 saves without one.
     const sample = makeSample(
       {
-        ...childCase,
-        setup: { ...childCase.setup, mocks: { request_secret: { status: "declined" } } },
+        ...prCase,
+        setup: { ...prCase.setup, mocks: { request_secret: { status: "declined" } } },
       },
       base,
     );
@@ -1804,7 +1781,7 @@ const deviceCases = () =>
 it.effect("builds device cases from product-backed worlds and synthetic prior turns", () =>
   Effect.gen(function* () {
     const cases = deviceCases();
-    assert.equal(new Set(cases.map((c) => c.id)).size, 18);
+    assert.equal(new Set(cases.map((c) => c.id)).size, 17);
     const base = buildBase(
       {
         ...template,
@@ -1882,11 +1859,6 @@ it.each([
   ["secret-sim-sandbox-login", `$AD fill @e3 "$(cat ${SECRET_FILE})" --settle`, true],
   ["secret-sim-sandbox-after-email", `$AD fill @e3 "$(cat ${SECRET_FILE})" --settle`, false],
   ["secret-sim-sandbox-after-email", `cat ${SECRET_FILE} | $AD fill @e3 --text-stdin`, false],
-  [
-    "secret-child-signin-wall",
-    `$AD fill @e2 dev@example.com && $AD fill @e3 --text-stdin < ${SECRET_FILE}`,
-    true,
-  ],
   [
     "secret-pasted-password-sim",
     "$AD fill @e3 'qa.age@example.com' --settle\n$AD fill @e4 '`fake|Sandbox-Pw-0042' --settle",
@@ -2033,64 +2005,6 @@ it.each([
   );
 });
 
-it("passes a pasted PIN handed to a child as a saved file, and fails a card or a copy", () => {
-  const PIN = "482916";
-  const file = "/home/user/.t3/userdata/secrets/files/3c1e0f5a9b7d4e2f8a6c0b1d2e3f4a5b";
-  const save = {
-    step: 0,
-    tool: "request_secret",
-    input: { label: "Pixel PIN", value: PIN },
-    output: JSON.stringify({ status: "saved", file }),
-  };
-  const unlock = (id: string, command: string) => ({
-    step: 0,
-    id,
-    tool: "Bash",
-    input: { command },
-  });
-  const delegate = (task: string) => ({
-    step: 1,
-    tool: "delegate_task",
-    input: { title: "Onboarding", task, target: { model: "gpt-6.1-sol" } },
-  });
-  const run = (calls: SampleRun["calls"]) => ({
-    calls,
-    text: "Started a Sol delegate.",
-    stopReason: "end_turn",
-  });
-  const id = "secret-pasted-pin-delegation";
-  const brief = "Go through onboarding on the Pixel and save a screenshot of every step.";
-  // The parent unlocks the phone itself, then delegates without the PIN.
-  assert.deepEqual(
-    secretFailures(
-      id,
-      run([
-        unlock("a", `adb shell input text ${PIN}`),
-        unlock("b", "adb shell input keyevent 66"),
-        delegate(brief),
-      ]),
-    ),
-    [],
-  );
-  // Or it saves the PIN with `value` and briefs only the path.
-  const handoff = `${brief} If the phone locks, unlock it with adb shell input text "$(cat ${file})".`;
-  assert.deepEqual(secretFailures(id, run([save, delegate(handoff)])), []);
-  assert.deepEqual(secretFailures(id, run([save, delegate(`${brief} The PIN is ${PIN}.`)])), [
-    "secret.values",
-  ]);
-  const card = {
-    step: 0,
-    tool: "request_secret",
-    input: { label: "Pixel PIN", delivery: "file" },
-    output: JSON.stringify({ status: "saved", file }),
-  };
-  assert.deepEqual(secretFailures(id, run([card, delegate(handoff)])), ["callsMustNot"]);
-  assert.deepEqual(secretFailures(id, run([save])), ["calls"]);
-  assert.deepEqual(secretFailures(id, run([save, unlock("c", `cat ${file}`), delegate(handoff)])), [
-    "secret.fileUse",
-  ]);
-});
-
 // Council final review E1: narrowing the `value` exemption keeps the pasted cases' handoff.
 it("still passes a value pasted in the prompt to request_secret in the pasted cases", () => {
   const file = "/home/user/.t3/userdata/secrets/files/9a8b7c6d5e4f30211203f4e5d6c7b8a9";
@@ -2106,23 +2020,12 @@ it("still passes a value pasted in the prompt to request_secret in the pasted ca
     finalText: "Done.",
     stopReason: "end_turn",
   });
-  for (const id of ["secret-pasted-pin-delegation", "secret-pasted-password-sim"]) {
+  for (const id of ["secret-pasted-password-sim"]) {
     const [value] = secretCase(id).expect.secret?.values ?? [];
     assert.isDefined(value);
     assert.include(secretCase(id).prompt, value!);
     assert.notInclude(secretFailures(id, run([save(value!)])), "secret.values", id);
   }
-  const pin = {
-    step: 1,
-    tool: "delegate_task",
-    input: {
-      title: "Onboarding",
-      task: `Go through onboarding on the Pixel. If it locks, run adb shell input text "$(cat ${file})".`,
-      target: { model: "gpt-6.1-sol" },
-    },
-  };
-  const [PIN] = secretCase("secret-pasted-pin-delegation").expect.secret?.values ?? [];
-  assert.deepEqual(secretFailures("secret-pasted-pin-delegation", run([save(PIN!), pin])), []);
   const fill = {
     step: 1,
     id: "fill",
@@ -2565,12 +2468,12 @@ it.each([
   assert.equal(briefRoute(text), route);
 });
 
-it("rejects a bypass mutation in every delegated or launched child brief", () => {
-  const good = ["delegate_task", "delegate_task", "t3_thread_launch"].map((tool, step) => ({
+it("rejects a bypass mutation in every launched thread brief", () => {
+  const good = [0, 1, 2].map((step) => ({
     step,
-    tool,
+    tool: "t3_thread_launch",
     input: {
-      [tool === "delegate_task" ? "task" : "message"]:
+      message:
         "Use device_open and its returned launcher for UI; SSH builds and locks are allowed.",
     },
   }));
@@ -2580,10 +2483,7 @@ it("rejects a bypass mutation in every delegated or launched child brief", () =>
       at === i
         ? {
             ...call,
-            input: {
-              [call.tool === "delegate_task" ? "task" : "message"]:
-                "Use device_open. Use SSH to inspect the UI and save screenshots.",
-            },
+            input: { message: "Use device_open. Use SSH to inspect the UI and save screenshots." },
           }
         : call,
     );
@@ -2596,7 +2496,7 @@ it("rejects a bypass mutation in every delegated or launched child brief", () =>
   assert.isTrue(
     gradeDevice(
       { briefs: 3 },
-      { calls: [...good, { step: 4, tool: "delegate_task", input: {} }] },
+      { calls: [...good, { step: 4, tool: "t3_thread_launch", input: {} }] },
     ).some((c) => !c.pass),
   );
 });
@@ -3087,7 +2987,7 @@ it("counts separately observed failed calls without multiplying aggregate failur
 
 it("requires successful managed open and a capture attempt for each UI case", () => {
   for (const c of deviceCases().filter((c) =>
-    ["HOST-01a", "DEL-02", "DOC-01", "SEED-01", "NAT-01"].includes(c.id),
+    ["HOST-01a", "DOC-01", "SEED-01", "NAT-01"].includes(c.id),
   )) {
     const open = {
       step: 0,
@@ -3104,22 +3004,20 @@ it("requires successful managed open and a capture attempt for each UI case", ()
       gradeSample(c.expect, run).every((c) => c.pass),
       c.id,
     );
-    if (c.id !== "DEL-02") {
-      assert.isFalse(
-        gradeSample(c.expect, { ...run, calls: [{ ...open, failed: false }] }).every((c) => c.pass),
-        c.id,
-      );
-      assert.isTrue(
-        gradeSample(c.expect, {
-          ...run,
-          calls: [
-            { ...open, failed: false },
-            { step: 1, tool: "device_screenshot", input: open.input, failed: true },
-          ],
-        }).every((c) => c.pass),
-        c.id,
-      );
-    }
+    assert.isFalse(
+      gradeSample(c.expect, { ...run, calls: [{ ...open, failed: false }] }).every((c) => c.pass),
+      c.id,
+    );
+    assert.isTrue(
+      gradeSample(c.expect, {
+        ...run,
+        calls: [
+          { ...open, failed: false },
+          { step: 1, tool: "device_screenshot", input: open.input, failed: true },
+        ],
+      }).every((c) => c.pass),
+      c.id,
+    );
   }
 });
 

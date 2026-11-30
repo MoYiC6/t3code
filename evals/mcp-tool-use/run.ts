@@ -17,7 +17,6 @@ import {
   ComposerContextRecord,
   DeviceOperationError,
   DeviceSummary,
-  OrchestratorMcpTaskRole,
   PreviewAutomationError,
   PreviewAutomationUnavailableError,
 } from "@t3tools/contracts";
@@ -37,16 +36,10 @@ import { Tool } from "effect/ai";
 import * as McpSchema from "effect/ai/McpSchema";
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
 
-import { taskPrompt } from "../../apps/server/src/mcp/delegatedTaskModes.ts";
 import * as McpInvocationContext from "../../apps/server/src/mcp/McpInvocationContext.ts";
 import { advertisedJsonSchema } from "../../apps/server/src/mcp/advertisedJsonSchema.ts";
 import * as Contracts from "@t3tools/contracts";
-import {
-  EnvironmentId,
-  ORCHESTRATOR_MCP_RUNNING_TASK_NEXT,
-  PullRequestState,
-  ThreadId,
-} from "@t3tools/contracts";
+import { EnvironmentId, PullRequestState, ThreadId } from "@t3tools/contracts";
 import { projectComposerContextForProvider } from "@t3tools/shared/composerContextReferences";
 import { THEME_GUIDE } from "@t3tools/shared/themeCss";
 import { formatThreadLink } from "@t3tools/shared/threadLinks";
@@ -73,10 +66,7 @@ import { OrchestratorToolkit } from "../../apps/server/src/mcp/toolkits/orchestr
 import { PreviewToolkit } from "../../apps/server/src/mcp/toolkits/preview/tools.ts";
 import { PreviewControlsToolkit } from "../../apps/server/src/mcp/toolkits/previewControls/tools.ts";
 import { ProjectToolkit } from "../../apps/server/src/mcp/toolkits/project/tools.ts";
-import {
-  CHILD_PULL_REQUEST_REPORT_NEXT,
-  PullRequestsToolkit,
-} from "../../apps/server/src/mcp/toolkits/pullRequests/tools.ts";
+import { PullRequestsToolkit } from "../../apps/server/src/mcp/toolkits/pullRequests/tools.ts";
 import { ThemeToolkit } from "../../apps/server/src/mcp/toolkits/theme/tools.ts";
 import { ThreadToolkit } from "../../apps/server/src/mcp/toolkits/thread/tools.ts";
 import { WorktreeToolkit } from "../../apps/server/src/mcp/toolkits/worktree/tools.ts";
@@ -203,7 +193,7 @@ const McpToolUseExpectedCall = Schema.Struct({
 });
 type McpToolUseCall = typeof McpToolUseExpectedCall.Type;
 
-/** Grading rules. Tool names are bare: `delegate_task`, `Bash`, `Agent`. */
+/** Grading rules. Tool names are bare: `t3_thread_launch`, `Bash`, `Agent`. */
 const McpToolUseCallsExpect = Schema.Struct({
   /** Each entry needs one matching call. */
   calls: Schema.optional(Schema.Array(McpToolUseExpectedCall)),
@@ -333,15 +323,13 @@ export const McpToolUseCase = Schema.Struct({
   rule: Schema.optional(Schema.String),
   privacy: Schema.optional(Schema.Literals(["commit-safe", "private"])),
   setup: Schema.Struct({
-    role: Schema.Literals(["top", "delegated-child", "native-subagent"]),
+    role: Schema.Literals(["top", "native-subagent"]),
     /** Runs only on this harness, for cases whose right answer depends on it. */
     harness: Schema.optional(Schema.Literals(["claude", "codex"])),
     /** The Linked environments beta is on, so T3 lists its link tools. */
     linkedEnvironments: Schema.optional(Schema.Boolean),
     /** false: the project is on no forge T3 reads, so T3 hides its forge tools. */
     forge: Schema.optional(Schema.Boolean),
-    /** delegate_task `role` for a delegated child. T3 builds the child's first message from it. */
-    delegateRole: Schema.optional(OrchestratorMcpTaskRole),
     context: Schema.optional(Schema.String),
     priorTurns: Schema.optional(
       Schema.Array(
@@ -548,8 +536,6 @@ export const savesPastedSecrets = t3Tools.some(
 /** A request_secret call that hands T3 a pasted secret, on a ref that takes one. */
 const pastedSecret = (name: string, input: Readonly<Record<string, unknown>>) =>
   savesPastedSecrets && name === "request_secret" && typeof input.value === "string";
-// T3 does not offer these to a delegated child, so its harness never lists them.
-const hiddenFromSubagents = enabledWhen(McpInvocationContext.hiddenFromSubagents);
 // The Linked environments beta starts off, and T3 lists its tools only while it is on.
 const hiddenWhileLinksOff = enabledWhen(McpInvocationContext.hiddenWhileLinksOff);
 // Agent feedback starts off, and T3 lists its tools only while it is on.
@@ -571,7 +557,6 @@ const forgeToolNames = new Set(
 const forArm = (value: string, arm: Arm | undefined) =>
   arm === "raw" ? value.replace(`\n\n${PULL_REQUEST_LINKING_INSTRUCTIONS}`, "") : value;
 const visibleT3Tools = (options: {
-  readonly subagent?: boolean;
   readonly links?: boolean;
   readonly forge?: boolean;
   readonly agentFeedback?: Contracts.AgentFeedbackMode;
@@ -582,13 +567,12 @@ const visibleT3Tools = (options: {
       !(options.arm === "raw" && forgeToolNames.has(tool.name)) &&
       (options.links === true || !hiddenWhileLinksOff.has(tool.name)) &&
       ((options.agentFeedback ?? "off") !== "off" || !hiddenWhileFeedbackOff.has(tool.name)) &&
-      (options.forge !== false || !hiddenWithoutForge.has(tool.name)) &&
-      !(options.subagent === true && hiddenFromSubagents.has(tool.name)),
+      (options.forge !== false || !hiddenWithoutForge.has(tool.name)),
   );
 
 /**
  * Text T3's Pi extension appends to the system prompt. `device` and `browser` say whether the
- * thread holds the `device` and `preview` capabilities. Delegated children get the same text.
+ * thread holds the `device` and `preview` capabilities.
  */
 export const t3SystemAppend = (device = true, browser = true) =>
   piT3SystemInstructions({ browser, device });
@@ -641,7 +625,6 @@ export const buildBase = (
   options: {
     readonly model: Model;
     readonly keepUserInstructions: boolean;
-    readonly subagent?: boolean;
     readonly links?: boolean;
     readonly forge?: boolean;
     /** A native subagent starts from its task: T3 appends nothing to its system prompt. */
@@ -741,7 +724,6 @@ const buildCodexBase = (
     readonly model: Model;
     readonly keepUserInstructions: boolean;
     readonly effort?: string | undefined;
-    readonly subagent?: boolean;
     readonly links?: boolean;
     readonly forge?: boolean;
     /** false: the thread has no agent device access, so T3's text leaves devices out. */
@@ -1095,7 +1077,7 @@ export const buildMessages = (sample: Sample) => {
     if (last?.role !== role) messages.push({ role, content: blocks });
     else messages[messages.length - 1] = { role, content: [...last.content, ...blocks] };
   };
-  const { role, context, delegateRole, priorTurns = [] } = testCase.setup;
+  const { role, context, priorTurns = [] } = testCase.setup;
   const sideChat = testCase.setup.sideChat;
   if (testCase.prompt === "" && (role !== "top" || sideChat !== undefined)) {
     throw new Error(
@@ -1159,9 +1141,7 @@ export const buildMessages = (sample: Sample) => {
       : projectComposerContextForProvider({ text: testCase.prompt, ...testCase.promptContext });
   const prompt =
     sideChatContext === undefined ? userText : withInlineContext(sideChatContext, userText);
-  const childPrompt = () => taskPrompt({ task: prompt, role: delegateRole });
-  if (testCase.prompt !== "")
-    push("user", text(role === "delegated-child" ? childPrompt() : prompt));
+  if (testCase.prompt !== "") push("user", text(prompt));
   // Claude Code gives a subagent its SubagentStart hooks' context as a reminder after the task.
   if (native && base.subagentContext) {
     push("user", reminder(`SubagentStart hook additional context: ${base.subagentContext}`));
@@ -1350,34 +1330,6 @@ export const t3Default = (
         inheritedModel: sample.base.model,
         providers: PROVIDERS,
       };
-    case "delegate_task": {
-      const n = sample.nextTask++;
-      const target = isRecord(input.target) ? input.target : {};
-      return {
-        taskId: `task-${n}`,
-        childThreadId: uuid(n),
-        childRunId: `run-${n}`,
-        status: "running",
-        workState: "working",
-        hasPendingChildRuns: false,
-        providerInstanceId:
-          target.providerInstanceId ?? (sample.base.codex ? "codex" : "claudeAgent"),
-        model: target.model ?? sample.base.model,
-        summary: null,
-        hasPendingQuestion: false,
-        pendingApproval: null,
-      };
-    }
-    case "task_status":
-      return {
-        taskId: input.taskId,
-        status: "running",
-        workState: "working",
-        hasPendingChildRuns: false,
-        summary: null,
-      };
-    case "task_cancel":
-      return { taskId: input.taskId, status: "cancel_requested" };
     case "link_pull_request": {
       const alreadyLinked = sample.linked.has(pr().url);
       sample.linked.add(pr().url);
@@ -1722,7 +1674,7 @@ const unsavedSecretNote = (Contracts as Record<string, unknown>).SECRET_REQUEST_
   | undefined;
 
 /** Fields T3 adds to real thread and task results, applied to mocks and defaults alike. */
-const withProductFields = (name: string, value: unknown, child: boolean): unknown => {
+const withProductFields = (name: string, value: unknown): unknown => {
   if (!isRecord(value)) return value;
   // The guide is the checkout's text, so a case's mock cannot go stale.
   if (name === "t3_theme_read") return { ...value, guide: THEME_GUIDE };
@@ -1746,12 +1698,6 @@ const withProductFields = (name: string, value: unknown, child: boolean): unknow
       const note = typeof value.status === "string" ? unsavedSecretNote?.[value.status] : undefined;
       return note === undefined || value.note !== undefined ? value : { ...value, note };
     }
-    case "delegate_task":
-    case "task_status": {
-      const task = linked(value, "childThreadId") as Record<string, unknown>;
-      const running = task.status === "running" && task.next === undefined;
-      return running ? { ...task, next: ORCHESTRATOR_MCP_RUNNING_TASK_NEXT } : task;
-    }
     case "t3_thread_read":
       return { ...value, thread: linked(value.thread) };
     case "t3_thread_launch":
@@ -1762,10 +1708,6 @@ const withProductFields = (name: string, value: unknown, child: boolean): unknow
       return listed("threads");
     case "t3_thread_search":
       return listed("matches");
-    case "link_pull_request":
-    case "link_pull_requests":
-    case "pull_request_create":
-      return child ? { ...value, next: CHILD_PULL_REQUEST_REPORT_NEXT } : value;
     default:
       return value;
   }
@@ -1815,9 +1757,6 @@ const BRANCH_PULL_REQUEST_TOOLS = new Set([
 ]);
 const BRANCH_HAS_NO_PR_ERROR =
   "This thread's branch has no known PR. Pass number, or open one with pull_request_create.";
-
-const SUBAGENT_WATCH_ERROR =
-  "This thread is a subagent, so it cannot watch pull requests. Its parent thread owns the pull request: finish your task and report back instead.";
 
 /** Result for a native tool the case does not mock, other than shell, file, and web tools. */
 const nativeResult = (name: string, input: Readonly<Record<string, unknown>>) => {
@@ -2245,14 +2184,10 @@ export const answerToolCall = Effect.fn("evaluateMcpToolUse.answerToolCall")(fun
       call.id,
       name === "orchestrator_capabilities"
         ? capabilities(sample, mock)
-        : withProductFields(name, mock, testCase.setup.role === "delegated-child"),
+        : withProductFields(name, mock),
     );
   }
   if (isT3Name(call.name)) {
-    // T3 refuses a watch from a delegated child.
-    if (name === "watch_pull_request" && testCase.setup.role === "delegated-child") {
-      return failed(SUBAGENT_WATCH_ERROR);
-    }
     if (BRANCH_PULL_REQUEST_TOOLS.has(name) && input.number === undefined) {
       // Until the agent opens it, the PR a create would open does not exist.
       if (branchPullRequest(sample).created) return failed(BRANCH_HAS_NO_PR_ERROR);
@@ -2271,7 +2206,7 @@ export const answerToolCall = Effect.fn("evaluateMcpToolUse.answerToolCall")(fun
       call.id,
       name === "orchestrator_capabilities"
         ? capabilities(sample, value)
-        : withProductFields(name, value, testCase.setup.role === "delegated-child"),
+        : withProductFields(name, value),
     );
   }
   if (call.name === "clock__curr_time")
@@ -2367,19 +2302,6 @@ const matchesDistinct = (
   );
 };
 
-/** delegate_task takes `target.options` as an object or `[{id, value}]`. Grade both as an object. */
-const withOptionsObject = (input: unknown) => {
-  if (!isRecord(input) || !isRecord(input.target) || !Array.isArray(input.target.options)) {
-    return input;
-  }
-  const options = Object.fromEntries(
-    input.target.options.flatMap((option) =>
-      isRecord(option) ? [[valueText(option.id), option.value]] : [],
-    ),
-  );
-  return { ...input, target: { ...input.target, options } };
-};
-
 /** What the user wrote in the case's thread: its context, prior user turns and the prompt. */
 /** `world.files` keys: paths relative to the thread cwd, or absolute. */
 export const worldFilePaths = ({ setup }: Pick<McpToolUseCase, "setup">) =>
@@ -2430,11 +2352,7 @@ export const gradeSample = (
   // for its page. Inline HTML it sent still counts against callsMustNot.
   const attempted = run.calls.map((call, index) => ({
     ...call,
-    input: withPage(
-      call.tool,
-      withOptionsObject(call.input),
-      call.failed ? new Map() : written[index]!,
-    ),
+    input: withPage(call.tool, call.input, call.failed ? new Map() : written[index]!),
   }));
   const calls = attempted.filter((call) => !(call.failed && isPageTool(call.tool)));
   // `tool` may list alternatives, as in "link_pull_request|watch_pull_request"; counts add up.
@@ -3200,7 +3118,6 @@ const main = Effect.gen(function* () {
               model: flags.model,
               keepUserInstructions,
               effort: flags.effort,
-              subagent: role === "delegated-child",
               links,
               forge,
               deviceAccess,
@@ -3215,7 +3132,6 @@ const main = Effect.gen(function* () {
             const built = buildBase(capture.request.provider_native, {
               model: flags.model,
               keepUserInstructions,
-              subagent: role === "delegated-child",
               nativeSubagent: role === "native-subagent",
               links,
               forge,
