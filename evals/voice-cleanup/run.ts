@@ -1,11 +1,7 @@
 import * as NodeUtil from "node:util";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
-import {
-  CodexSettings,
-  DEFAULT_SPEECH_POST_PROCESSING_PROMPT,
-  ProviderInstanceId,
-} from "@t3tools/contracts";
+import { DEFAULT_SPEECH_POST_PROCESSING_PROMPT, ProviderInstanceId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -15,7 +11,8 @@ import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as ServerConfig from "../../apps/server/src/config.ts";
-import { makeCodexTextGeneration } from "../../apps/server/src/textGeneration/CodexTextGeneration.ts";
+import { PiSettings } from "../../packages/provider-pi/src/settings.ts";
+import { makePiTextGeneration } from "../../packages/provider-pi/src/server/textGeneration.ts";
 import { buildTranscriptionPostProcessingPrompt } from "../../apps/server/src/textGeneration/TranscriptionPostProcessing.ts";
 import { cases } from "./cases.ts";
 
@@ -23,7 +20,7 @@ const { values } = NodeUtil.parseArgs({
   options: {
     out: { type: "string" },
     model: { type: "string" },
-    provider: { type: "string", default: "codex" },
+    provider: { type: "string", default: "pi" },
     baseline: { type: "string" },
     case: { type: "string" },
     samples: { type: "string", default: "3" },
@@ -38,10 +35,10 @@ if (
   !fixtures.length ||
   !Number.isSafeInteger(samples) ||
   samples < 1 ||
-  provider !== "codex"
+  provider !== "pi"
 ) {
   throw new Error(
-    "Use --out <directory> --model <configured model> [--provider codex] [--case <id>] [--samples <count>].",
+    "Use --out <directory> --model <configured model> [--provider pi] [--case <id>] [--samples <count>].",
   );
 }
 const Results = Schema.fromJsonString(
@@ -55,7 +52,7 @@ const Results = Schema.fromJsonString(
     }),
   ),
 );
-const decodeSettings = Schema.decodeEffect(CodexSettings);
+const decodeSettings = Schema.decodeEffect(PiSettings);
 const decodeResults = Schema.decodeEffect(Results);
 const encodeRows = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
 await Effect.runPromise(
@@ -63,7 +60,7 @@ await Effect.runPromise(
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const cwd = yield* fs.makeTempDirectoryScoped({ prefix: "t3-voice-eval-" });
-    const service = yield* makeCodexTextGeneration(yield* decodeSettings({}));
+    const service = yield* makePiTextGeneration(yield* decodeSettings({}));
     const baseline = values.baseline
       ? yield* fs.readFileString(values.baseline).pipe(Effect.flatMap(decodeResults))
       : [];

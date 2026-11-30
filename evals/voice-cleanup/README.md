@@ -7,7 +7,7 @@ pnpm voice-cleanup --model <model> --out runs/voice
 pnpm voice-cleanup --model <model> --out runs/voice-new --baseline runs/voice/results.json
 ```
 
-Codex is the provider and enforces an output schema.
+Pi is the provider; the server decodes its JSON reply against the output schema.
 
 Use `--case <id> --samples 1` for a smoke run. By default the five cases run three times each (15 short model calls). The decoded count includes only samples that returned a reply the server could decode. Decode errors and provider failures, such as timeouts, both count as failed samples. Check the recorded errors and rerun samples with provider failures before comparing response formats.
 

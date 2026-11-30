@@ -8,7 +8,7 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { expect, it } from "vite-plus/test";
 import { gradePrContent, hasConventionalCommitPrefix } from "./grade.ts";
 
-effectIt.live("rejects an empty case before requiring Codex or creating output", () =>
+effectIt.live("rejects an empty case before requiring Pi or creating output", () =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
