@@ -41,8 +41,6 @@ export const isWindowsCommandNotFound = Effect.fn("isWindowsCommandNotFound")(fu
   return WINDOWS_COMMAND_NOT_FOUND_PATTERNS.some((pattern) => pattern.test(stderr));
 });
 
-export const DEFAULT_TIMEOUT_MS = 4_000;
-
 export const resolveProviderProbeTimeoutMs = (
   provider: string,
   defaultTimeoutMs: number,

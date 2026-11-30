@@ -10,10 +10,9 @@ import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
+import type * as Scope from "effect/Scope";
 import * as Schema from "effect/Schema";
-import * as Sink from "effect/Sink";
 import * as Stream from "effect/Stream";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
 import * as TestProviderHost from "@t3tools/provider-testing/TestProviderHost";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
@@ -21,9 +20,14 @@ import { ProviderAdapterDriverCreateError } from "@t3tools/provider-core/server/
 import * as ProviderAdapterRegistry from "../ProviderAdapterRegistry.ts";
 import type { OrchestratorV2ProviderReplayHarness } from "../testkit/ProviderReplayHarness.ts";
 import { PI_PROVIDER, PiAdapterV2Driver } from "@t3tools/provider-pi/server";
-
-// The recorded transcripts replay the `pi --mode rpc` child process.
-process.env["T3_PI_TRANSPORT"] = "rpc";
+import {
+  makeFakePiConnection,
+  PiConnector,
+  type PiConnectionOptions,
+  type PiRpcError,
+  type PiRpcConnection,
+  type PiRpcRecord,
+} from "@t3tools/provider-pi/server/testkit";
 
 export const PI_RPC_REPLAY_PROTOCOL = "pi.rpc-jsonl";
 export const PI_REPLAY_ANY = "<any>";
@@ -140,9 +144,9 @@ function startsTurn(entry: ProviderReplayEntryType): boolean {
   return type === "prompt" || type === "compact" || type === "process_start";
 }
 
-function processStartFrame(command: ChildProcess.Command) {
-  const args = ChildProcess.isStandardCommand(command) ? command.args : [];
-  return { type: "process_start", args: [...args] };
+// Transcripts mark each Pi session start with a `process_start` frame carrying its launch args.
+function processStartFrame(options: PiConnectionOptions) {
+  return { type: "process_start", args: [...options.args] };
 }
 
 function entryProcess(entry: ProviderReplayEntryType): number {
@@ -163,23 +167,9 @@ function recordLabel(frame: unknown, process: number): string | undefined {
   return `${base}@p${process}`;
 }
 
-const decodeJsonLine = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Unknown));
-const encodeJsonLine = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
-
-function makeLineSplitter() {
-  let buffer = "";
-  const decoder = new TextDecoder();
-  return (chunk: Uint8Array): ReadonlyArray<string> => {
-    buffer += decoder.decode(chunk, { stream: true });
-    const lines = buffer.split("\n");
-    buffer = lines.pop() ?? "";
-    return lines.map((line) => line.replace(/\r$/u, "")).filter((line) => line.length > 0);
-  };
-}
-
 interface PiReplayProcess {
   readonly ordinal: number;
-  readonly stdout: Queue.Queue<Uint8Array, Cause.Done>;
+  readonly stdout: Queue.Queue<PiRpcRecord, Cause.Done>;
   readonly ids: Map<string, string>;
   open: boolean;
 }
@@ -199,8 +189,8 @@ class PiReplayController {
   }
 
   spawn(
-    command: ChildProcess.Command,
-    stdout: Queue.Queue<Uint8Array, Cause.Done>,
+    options: PiConnectionOptions,
+    stdout: Queue.Queue<PiRpcRecord, Cause.Done>,
   ): PiReplayProcess {
     const process: PiReplayProcess = {
       ordinal: this.processes.length + 1,
@@ -209,7 +199,7 @@ class PiReplayController {
       open: true,
     };
     this.processes.push(process);
-    this.receive(process, processStartFrame(command));
+    this.receive(process, processStartFrame(options));
     return process;
   }
 
@@ -318,9 +308,11 @@ class PiReplayController {
       const frame = entry.frame;
       const recordedId = isRecord(frame) ? frame.id : undefined;
       const reboundId = typeof recordedId === "string" ? process.ids.get(recordedId) : undefined;
-      const rebound =
-        isRecord(frame) && reboundId !== undefined ? { ...frame, id: reboundId } : frame;
-      Queue.offerUnsafe(process.stdout, new TextEncoder().encode(`${encodeJsonLine(rebound)}\n`));
+      if (!isRecord(frame)) continue;
+      Queue.offerUnsafe(
+        process.stdout,
+        reboundId === undefined ? frame : { ...frame, id: reboundId },
+      );
     }
     return emitted;
   }
@@ -332,42 +324,21 @@ class PiReplayController {
   }
 }
 
-/** Deliberately outside the valid pid range so PiRpc's group kill never lands. */
-const REPLAY_PID = 999_999_999;
-
-function makePiReplaySpawner(
-  controller: PiReplayController,
-): ChildProcessSpawner.ChildProcessSpawner["Service"] {
-  return ChildProcessSpawner.make((command) =>
-    Effect.gen(function* () {
-      const process = controller.spawn(command, yield* Queue.unbounded<Uint8Array, Cause.Done>());
-      yield* Effect.addFinalizer(() => Effect.sync(() => controller.close(process)));
-      const split = makeLineSplitter();
-      return ChildProcessSpawner.makeHandle({
-        pid: ChildProcessSpawner.ProcessId(REPLAY_PID),
-        exitCode: Effect.never,
-        isRunning: Effect.succeed(true),
-        kill: () => Effect.void,
-        unref: Effect.succeed(Effect.void),
-        stdin: Sink.forEach((chunk: Uint8Array) =>
-          Effect.sync(() => {
-            for (const line of split(chunk)) controller.receive(process, decodeJsonLine(line));
-          }),
-        ),
-        stdout: Stream.fromQueue(process.stdout),
-        stderr: Stream.empty,
-        all: Stream.empty,
-        getInputFd: () => Sink.drain,
-        getOutputFd: () => Stream.empty,
-      });
-    }),
-  );
+function makePiReplayConnector(controller: PiReplayController) {
+  return Effect.fnUntraced(function* (options: PiConnectionOptions) {
+    const output = yield* Queue.unbounded<PiRpcRecord, Cause.Done>();
+    const process = controller.spawn(options, output);
+    yield* Effect.addFinalizer(() => Effect.sync(() => controller.close(process)));
+    return yield* makeFakePiConnection({
+      output,
+      receive: (record) => Effect.sync(() => controller.receive(process, record)),
+    });
+  });
 }
 
 export function layer<E, R>(input: {
   readonly scenario: string;
-  readonly spawner: Layer.Layer<ChildProcessSpawner.ChildProcessSpawner, E, R>;
-  readonly binaryPath: string;
+  readonly connector: Layer.Layer<never, E, R>;
   readonly launchArgs: string;
   readonly environment?: ResolvedProviderInstanceEnvironment;
 }) {
@@ -379,12 +350,11 @@ export function layer<E, R>(input: {
       enabled: true,
       config: {
         ...PiAdapterV2Driver.defaultConfig(),
-        binaryPath: input.binaryPath,
         launchArgs: input.launchArgs,
       },
     }).pipe(Effect.map((adapter) => [adapter])),
   ).pipe(
-    Layer.provide(input.spawner),
+    Layer.provide(input.connector),
     Layer.provide(
       Layer.mergeAll(
         TestProviderHost.layer().pipe(Layer.provide(NodeServices.layer)),
@@ -420,59 +390,78 @@ export const PiOrchestratorReplayHarness: OrchestratorV2ProviderReplayHarness<
   makeProviderAdapterRegistryLayer: (transcript) =>
     layer({
       scenario: transcript.scenario,
-      binaryPath: "pi",
       launchArgs: metadataString(transcript, "launchArgs"),
-      spawner: Layer.effect(
-        ChildProcessSpawner.ChildProcessSpawner,
+      connector: Layer.effect(
+        PiConnector,
         Effect.gen(function* () {
           const controller = new PiReplayController(transcript);
           yield* Effect.addFinalizer(() => Effect.sync(() => controller.assertComplete()));
-          return makePiReplaySpawner(controller);
+          return makePiReplayConnector(controller);
         }),
       ),
     }),
 };
 
-export function makePiRecordingSpawner(
-  live: ChildProcessSpawner.ChildProcessSpawner["Service"],
+/**
+ * Wraps a live Pi connector and records each session's frames. Request ids are the recorder's own;
+ * replay rebinds them to the adapter's.
+ */
+export function makePiRecordingConnector(
+  live: (options: PiConnectionOptions) => Effect.Effect<PiRpcConnection, PiRpcError, Scope.Scope>,
   entries: Array<ProviderReplayEntryType>,
-): ChildProcessSpawner.ChildProcessSpawner["Service"] {
-  let spawned = 0;
-  return ChildProcessSpawner.make((command) =>
-    Effect.gen(function* () {
-      const handle = yield* live.spawn(command);
-      const process = ++spawned;
-      const record = (type: "expect_outbound" | "emit_inbound", frame: unknown) => {
-        const label = recordLabel(frame, process);
-        entries.push({ type, ...(label === undefined ? {} : { label }), frame });
-      };
-      const recordLines = (
-        type: "expect_outbound" | "emit_inbound",
-        lines: ReadonlyArray<string>,
-      ) => {
-        for (const line of lines) {
-          try {
-            record(type, decodeJsonLine(line));
-          } catch {
-            // PiRpc drops non-JSON stdout lines, so the transcript does too.
-          }
-        }
-      };
-      record("expect_outbound", processStartFrame(command));
-      const splitIn = makeLineSplitter();
-      const splitOut = makeLineSplitter();
-      return ChildProcessSpawner.makeHandle({
-        ...handle,
-        stdin: handle.stdin.pipe(
-          Sink.mapInput((chunk: Uint8Array) => {
-            recordLines("expect_outbound", splitIn(chunk));
-            return chunk;
-          }),
+) {
+  let sessions = 0;
+  return Effect.fnUntraced(function* (options: PiConnectionOptions) {
+    const connection = yield* live(options);
+    const process = ++sessions;
+    let nextId = 0;
+    const record = (type: "expect_outbound" | "emit_inbound", frame: unknown) => {
+      const label = recordLabel(frame, process);
+      entries.push({ type, ...(label === undefined ? {} : { label }), frame });
+    };
+    record("expect_outbound", processStartFrame(options));
+    const events = yield* Queue.unbounded<PiRpcRecord, PiRpcError>();
+    yield* Stream.fromQueue(connection.events).pipe(
+      Stream.runForEach((event) =>
+        Effect.sync(() => record("emit_inbound", event)).pipe(
+          Effect.andThen(Queue.offer(events, event)),
         ),
-        stdout: handle.stdout.pipe(
-          Stream.tap((chunk) => Effect.sync(() => recordLines("emit_inbound", splitOut(chunk)))),
+      ),
+      Effect.catch((error) => Queue.fail(events, error)),
+      Effect.forkScoped,
+    );
+    return {
+      ...connection,
+      events,
+      send: (frame) =>
+        Effect.sync(() => record("expect_outbound", frame)).pipe(
+          Effect.andThen(connection.send(frame)),
         ),
-      });
-    }),
-  );
+      request: (frame, timeoutMs) => {
+        const id = `t3-${++nextId}`;
+        const command = frame["type"];
+        record("expect_outbound", { ...frame, id });
+        return connection.request(frame, timeoutMs).pipe(
+          Effect.tap((data) =>
+            Effect.sync(() =>
+              record("emit_inbound", { type: "response", id, command, success: true, data }),
+            ),
+          ),
+          Effect.tapError((error) =>
+            Effect.sync(() => {
+              if (error._tag === "PiRpcError" && error.operation === command) {
+                record("emit_inbound", {
+                  type: "response",
+                  id,
+                  command,
+                  success: false,
+                  error: error.detail,
+                });
+              }
+            }),
+          ),
+        );
+      },
+    } satisfies PiRpcConnection;
+  });
 }

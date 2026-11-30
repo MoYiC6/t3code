@@ -15,20 +15,18 @@ import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter"
 import * as TestProviderHost from "@t3tools/provider-testing/TestProviderHost";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
+import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
-import * as Sink from "effect/Sink";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
-import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import { makePiAdapterV2, PI_PROVIDER } from "./adapter.ts";
-
-// These tests drive fake `pi --mode rpc` child processes.
-process.env["T3_PI_TRANSPORT"] = "rpc";
+import { fakePiConnector, makeFakePiConnection } from "./piConnection.testkit.ts";
+import type { PiRpcRecord } from "./rpc.ts";
 
 const layerTest = Layer.mergeAll(
   NodeServices.layer,
@@ -56,14 +54,12 @@ const ref = (nativeId: string, strength: "strong" | "weak" = "strong") => ({
   strength,
 });
 const decodeRequest = Schema.decodeUnknownSync(
-  Schema.fromJsonString(
-    Schema.Struct({
-      id: Schema.String,
-      type: Schema.String,
-      entryId: Schema.optional(Schema.String),
-      sessionPath: Schema.optional(Schema.String),
-    }),
-  ),
+  Schema.Struct({
+    id: Schema.String,
+    type: Schema.String,
+    entryId: Schema.optional(Schema.String),
+    sessionPath: Schema.optional(Schema.String),
+  }),
 );
 
 it.effect.each([
@@ -118,19 +114,14 @@ it.effect.each([
       );
     }
 
-    const output = yield* Queue.unbounded<Uint8Array>();
+    const output = yield* Queue.unbounded<PiRpcRecord, Cause.Done>();
     const switchApplied = yield* Deferred.make<void>();
     const sessionRequests: { readonly type: string; readonly file: string }[] = [];
     let liveFile = currentFile;
-    let pending = "";
-    const encoder = new TextEncoder();
-    const decoder = new TextDecoder();
-    const stdin = Sink.forEach((chunk: Uint8Array) =>
+    const receive = (record: PiRpcRecord) =>
       Effect.gen(function* () {
-        const lines = (pending + decoder.decode(chunk, { stream: true })).split("\n");
-        pending = lines.pop() ?? "";
-        for (const line of lines) {
-          const request = decodeRequest(line);
+        {
+          const request = decodeRequest(record);
           const entries = sessions.get(liveFile) ?? [];
           let data: unknown = {};
           let error: string | undefined;
@@ -143,7 +134,7 @@ it.effect.each([
               sessionRequests.push({ type: "switch_session", file: liveFile });
               if (scenario === "switch timed out after attaching") {
                 yield* Deferred.succeed(switchApplied, undefined);
-                continue;
+                return;
               }
               data = { cancelled: false };
             } else error = "Session not found";
@@ -158,45 +149,22 @@ it.effect.each([
               data = { cancelled: false };
             }
           }
-          yield* Queue.offer(
-            output,
-            encoder.encode(
-              JSON.stringify({
-                type: "response",
-                id: request.id,
-                command: request.type,
-                success: error === undefined,
-                data,
-                error,
-              }) + "\n",
-            ),
-          );
+          yield* Queue.offer(output, {
+            type: "response",
+            id: request.id,
+            command: request.type,
+            success: error === undefined,
+            data,
+            error,
+          });
         }
-      }),
-    );
-    const spawner = ChildProcessSpawner.make(() =>
-      Effect.succeed(
-        ChildProcessSpawner.makeHandle({
-          pid: ChildProcessSpawner.ProcessId(999_999_999),
-          exitCode: Effect.never,
-          isRunning: Effect.succeed(true),
-          kill: () => Effect.void,
-          unref: Effect.succeed(Effect.void),
-          stdin,
-          stdout: Stream.fromQueue(output),
-          stderr: Stream.empty,
-          all: Stream.empty,
-          getInputFd: () => Sink.drain,
-          getOutputFd: () => Stream.empty,
-        }),
-      ),
-    );
+      });
     const instanceId = ProviderInstanceId.make("pi");
     const adapter = yield* makePiAdapterV2({
       instanceId,
       settings: { enabled: true, binaryPath: "pi", launchArgs: "", customModels: [] },
       environment: {},
-    }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner));
+    }).pipe(fakePiConnector(() => makeFakePiConnection({ receive, output })));
     const threadId = ThreadId.make("pi-rollback");
     const modelSelection = { instanceId, model: "default" };
     const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({

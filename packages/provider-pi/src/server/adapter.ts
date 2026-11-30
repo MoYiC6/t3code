@@ -1,7 +1,6 @@
 import { imageMimeTypeFromBytes } from "@t3tools/shared/image";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as NodeUtil from "node:util";
-import { AgentScope } from "@t3tools/shared/AgentScope";
 import { getModelSelectionStringOptionValue } from "@t3tools/shared/model";
 import { readToolOutputImage } from "@t3tools/shared/toolOutput";
 import { isWorkspaceImagePreviewPath } from "@t3tools/shared/filePreview";
@@ -44,7 +43,6 @@ import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
-import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
 import { providerMessageTextWithAttachmentPaths } from "@t3tools/provider-core/server/attachmentPrompt";
@@ -75,7 +73,7 @@ import {
   type PiRpcError,
   type PiRpcRecord,
 } from "./rpc.ts";
-import { makePiConnection } from "./sdk.ts";
+import { PiConnector } from "./sdk.ts";
 import {
   buildPiRpcLaunch,
   materializePiT3McpExtension,
@@ -469,8 +467,7 @@ interface PiWake {
 export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
   options: PiAdapterV2Options,
 ) {
-  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-  const agentScope = yield* AgentScope;
+  const connectPi = yield* PiConnector;
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const idAllocator = yield* IdAllocator.IdAllocatorV2;
@@ -553,23 +550,8 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
             sessionPath,
             runtimeMode: input.runtimePolicy.runtimeMode,
           });
-          const scopedLaunch = yield* agentScope.wrap({
-            command: options.settings.binaryPath || "pi",
+          const connection = yield* connectPi({
             args: launch.args,
-            name: "pi",
-            threadId: input.threadId,
-            env: launch.env,
-          });
-          // Finalizers run in reverse order: reap detached work after terminating Pi.
-          const scopeUnit = scopedLaunch.unit;
-          const stopScope =
-            scopeUnit === undefined
-              ? Effect.void
-              : yield* Effect.cached(agentScope.stop(scopeUnit));
-          yield* Effect.addFinalizer(() => stopScope);
-          const connection = yield* makePiConnection({
-            command: scopedLaunch.command,
-            args: scopedLaunch.args,
             cwd,
             env: launch.env,
           });
@@ -578,13 +560,6 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
           if (trackAgent !== undefined) {
             yield* Effect.acquireRelease(Effect.sync(trackAgent), (release) =>
               Effect.sync(release),
-            );
-          }
-          // Detached children can keep stdout open after Pi exits.
-          if (scopeUnit !== undefined) {
-            yield* connection.exited.pipe(
-              Effect.matchEffect({ onFailure: () => stopScope, onSuccess: () => stopScope }),
-              Effect.forkIn(connectionScope),
             );
           }
           return { connection, scope: connectionScope };
@@ -596,7 +571,6 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
         );
       });
       let started = yield* startConnection(initialSessionPath).pipe(
-        Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
         Effect.mapError(
           (cause) =>
             new ProviderAdapter.ProviderAdapterOpenSessionError({
@@ -909,9 +883,7 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
               yield* Queue.fail(connection.events, error);
               yield* Scope.close(started.scope, Exit.void);
               yield* sessionEventPermit.withPermits(1)(cancelPendingPrompts(yield* DateTime.now));
-              started = yield* startConnection().pipe(
-                Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
-              );
+              started = yield* startConnection();
               connection = started.connection;
               if (closed || stopRequested) {
                 yield* connection.terminate;
@@ -3014,8 +2986,7 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
         });
         return yield* Effect.scoped(
           Effect.gen(function* () {
-            const forkConnection = yield* makePiConnection({
-              command: options.settings.binaryPath || "pi",
+            const forkConnection = yield* connectPi({
               args: [...forkLaunch.args, "--fork", sourceFile],
               cwd,
               env: forkLaunch.env,
@@ -3049,7 +3020,7 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
             }
             return file;
           }),
-        ).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner));
+        );
       });
 
       const readSessionFile = Effect.fnUntraced(function* (file: string) {
@@ -4960,7 +4931,6 @@ function piUiResponse(
 }
 
 export type PiAdapterV2DriverEnv =
-  | ChildProcessSpawner.ChildProcessSpawner
   | FileSystem.FileSystem
   | Path.Path
   | IdAllocator.IdAllocatorV2

@@ -20,7 +20,6 @@ import {
   type OrchestrationV2ProviderTurn,
 } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
-import * as PlatformError from "effect/PlatformError";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
@@ -29,15 +28,11 @@ import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
-import * as Logger from "effect/Logger";
 import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
-import * as Sink from "effect/Sink";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
-import * as ChildProcess from "effect/process/ChildProcess";
-import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import * as TestProviderHost from "@t3tools/provider-testing/TestProviderHost";
 import * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
@@ -47,7 +42,6 @@ import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter"
 import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
 import { handoffBudget } from "@t3tools/provider-core/server/handoffBudget";
 import * as HostProcess from "@t3tools/shared/HostProcess";
-import { AgentScope } from "@t3tools/shared/AgentScope";
 import { toolOutputImages, compactDynamicToolOutput } from "@t3tools/shared/toolOutput";
 import {
   makePiAdapterV2,
@@ -55,13 +49,11 @@ import {
   PI_PROVIDER,
   type PiAdapterV2Options,
 } from "./adapter.ts";
-import { makePiRpcConnection, type PiRpcRecord } from "./rpc.ts";
+import type { PiConnectionOptions, PiRpcRecord } from "./rpc.ts";
+import { fakePiConnector, makeFakePiConnection } from "./piConnection.testkit.ts";
 import { loadMcpBridge } from "./mcpBridge.testkit.ts";
 import { PI_T3_SERVICE_TIER_COMMAND } from "./mcpExtensionSource.ts";
 import { turnItemOutputText } from "../../../client-runtime/src/work-log/itemDetail.ts";
-
-// These tests drive fake `pi --mode rpc` child processes.
-process.env["T3_PI_TRANSPORT"] = "rpc";
 
 const layerTest = Layer.mergeAll(
   NodeServices.layer,
@@ -75,7 +67,6 @@ const decodeUserInputQuestions = Schema.decodeUnknownSync(
 );
 
 const isProviderProtocolError = Schema.is(ProviderAdapter.ProviderAdapterProtocolError);
-const decodeJsonLine = Schema.decodeSync(Schema.fromJsonString(Schema.Unknown));
 const encodeJsonLine = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
 
 const PI_INSTANCE_ID = ProviderInstanceId.make("pi");
@@ -83,7 +74,6 @@ const THREAD_ID = ThreadId.make("thread-pi-test");
 const SESSION_ID = ProviderSessionId.make("provider-session-pi-test");
 const FAKE_SESSION_FILE = "/fake/.pi/agent/sessions/--workspace--/0001_abc.jsonl";
 /** Deliberately outside the valid pid range so a group-kill can never land. */
-const FAKE_PID = 999_999_999;
 
 const at = (seconds: number) => DateTime.makeUnsafe(seconds * 1000);
 
@@ -162,8 +152,8 @@ const modelSelection = (model: string): ModelSelection => ({
 });
 
 interface FakePi {
-  readonly spawner: ChildProcessSpawner.ChildProcessSpawner["Service"];
-  readonly emit: (record: PiRpcRecord, chunkBytes?: number) => Effect.Effect<void>;
+  readonly connect: (options: PiConnectionOptions) => ReturnType<typeof makeFakePiConnection>;
+  readonly emit: (record: PiRpcRecord) => Effect.Effect<void>;
   readonly takeRequest: (type: string) => Effect.Effect<PiRpcRecord>;
   readonly queueEntries: (data: unknown) => void;
   readonly setSessionEntries: (
@@ -210,7 +200,7 @@ interface FakePi {
   readonly closeStdout: Effect.Effect<void>;
   readonly lastSpawn: () => {
     readonly args: ReadonlyArray<string>;
-    readonly env: NonNullable<ChildProcess.CommandOptions["env"]>;
+    readonly env: NodeJS.ProcessEnv;
   };
 }
 
@@ -235,7 +225,7 @@ const PI_COMPACTING_PROMPT_ERROR =
 const makeFakePiWithResponses = Effect.fnUntraced(function* (
   override?: (request: PiRpcRecord, response: PiRpcRecord) => Effect.Effect<PiRpcRecord>,
 ) {
-  const stdout = yield* Queue.unbounded<Uint8Array, Cause.Done>();
+  const stdout = yield* Queue.unbounded<PiRpcRecord, Cause.Done>();
   const requests = yield* Queue.unbounded<PiRpcRecord>();
   const entriesQueue: Array<unknown> = [];
   let sessionEntries: ReadonlyArray<ReturnType<typeof sessionMessage>> | undefined;
@@ -259,7 +249,6 @@ const makeFakePiWithResponses = Effect.fnUntraced(function* (
   let isStreaming: boolean | null = null;
   let isCompacting = false;
   let clearQueue: Parameters<FakePi["setClearQueue"]>[0] = { steering: [], followUp: [] };
-  let stdinBuffer = "";
   let thinkingLevel = "high";
   const promptThinkingLevels: Array<string> = [];
   const promptModels: Array<string> = [];
@@ -269,14 +258,7 @@ const makeFakePiWithResponses = Effect.fnUntraced(function* (
   let currentModel = "default";
   const serviceTierCommand = `/${PI_T3_SERVICE_TIER_COMMAND}`;
 
-  const emit = (record: PiRpcRecord, chunkBytes?: number) =>
-    Effect.gen(function* () {
-      const bytes = new TextEncoder().encode(`${encodeJsonLine(record)}\n`);
-      const size = chunkBytes ?? bytes.byteLength;
-      for (let offset = 0; offset < bytes.byteLength; offset += size) {
-        yield* Queue.offer(stdout, bytes.subarray(offset, offset + size));
-      }
-    });
+  const emit = (record: PiRpcRecord) => Queue.offer(stdout, record).pipe(Effect.asVoid);
 
   const respondTo = (record: PiRpcRecord): PiRpcRecord | null => {
     if (
@@ -398,72 +380,45 @@ const makeFakePiWithResponses = Effect.fnUntraced(function* (
     }
   };
 
-  const handleStdinChunk = (chunk: Uint8Array) =>
+  const handleRecord = (record: PiRpcRecord) =>
     Effect.gen(function* () {
-      stdinBuffer += new TextDecoder().decode(chunk);
-      while (true) {
-        const newline = stdinBuffer.indexOf("\n");
-        if (newline === -1) return;
-        const line = stdinBuffer.slice(0, newline);
-        stdinBuffer = stdinBuffer.slice(newline + 1);
-        if (line.length === 0) continue;
-        const record = decodeJsonLine(line) as PiRpcRecord;
-        if (
-          record["type"] === "prompt" &&
-          !String(record["message"]).startsWith(serviceTierCommand)
-        ) {
-          promptThinkingLevels.push(thinkingLevel);
-          promptModels.push(currentModel);
-          promptServiceTiers.push(serviceTier);
-        }
-        allRequests.push(record);
-        yield* Queue.offer(requests, record);
-        if (record["type"] === "get_state" && deferState) {
-          deferState = false;
-          deferredStateRequest = record;
-          if (deferredStateStarted !== undefined) {
-            yield* Deferred.succeed(deferredStateStarted, undefined);
-            deferredStateStarted = undefined;
-          }
-          continue;
-        }
-        if (record["type"] === deferredLifecycle) {
-          deferredLifecycle = undefined;
-          continue;
-        }
-        const response = respondTo(record);
-        if (response !== null)
-          yield* emit(override === undefined ? response : yield* override(record, response));
+      if (
+        record["type"] === "prompt" &&
+        !String(record["message"]).startsWith(serviceTierCommand)
+      ) {
+        promptThinkingLevels.push(thinkingLevel);
+        promptModels.push(currentModel);
+        promptServiceTiers.push(serviceTier);
       }
+      allRequests.push(record);
+      yield* Queue.offer(requests, record);
+      if (record["type"] === "get_state" && deferState) {
+        deferState = false;
+        deferredStateRequest = record;
+        if (deferredStateStarted !== undefined) {
+          yield* Deferred.succeed(deferredStateStarted, undefined);
+          deferredStateStarted = undefined;
+        }
+        return;
+      }
+      if (record["type"] === deferredLifecycle) {
+        deferredLifecycle = undefined;
+        return;
+      }
+      const response = respondTo(record);
+      if (response !== null)
+        yield* emit(override === undefined ? response : yield* override(record, response));
     });
 
   let lastSpawn: ReturnType<FakePi["lastSpawn"]> = {
     args: [],
     env: {},
   };
-  const spawner = ChildProcessSpawner.make((command) =>
-    Effect.sync(() => {
-      if (ChildProcess.isStandardCommand(command)) {
-        lastSpawn = {
-          args: command.args.map(String),
-          env: command.options.env ?? {},
-        };
-      }
-      return ChildProcessSpawner.makeHandle({
-        pid: ChildProcessSpawner.ProcessId(FAKE_PID),
-        exitCode: Effect.never,
-        isRunning: Effect.succeed(true),
-        kill: () => Effect.void,
-        unref: Effect.succeed(Effect.void),
-        stdin: Sink.forEach(handleStdinChunk),
-        stdout: Stream.fromQueue(stdout),
-        stderr: Stream.empty,
-        all: Stream.empty,
-        getInputFd: () => Sink.drain,
-        getOutputFd: () => Stream.empty,
-      });
-    }),
-  );
+  const connect = (options: PiConnectionOptions) =>
+    Effect.suspend(() => {
+      lastSpawn = { args: options.args, env: options.env };
+      return makeFakePiConnection({ receive: handleRecord, output: stdout });
+    });
 
   const takeRequest = (type: string): Effect.Effect<PiRpcRecord> =>
     Effect.gen(function* () {
@@ -474,7 +429,7 @@ const makeFakePiWithResponses = Effect.fnUntraced(function* (
     });
 
   return {
-    spawner,
+    connect,
     failNextThinking: () => {
       failThinking = true;
     },
@@ -563,14 +518,11 @@ const makeAdapter = Effect.fnUntraced(function* (
   forkFake?: FakePi,
   continuationRequests?: PiAdapterV2Options["continuationRequests"],
 ) {
-  const spawner =
-    forkFake === undefined
-      ? fake.spawner
-      : ChildProcessSpawner.make((command) =>
-          ChildProcess.isStandardCommand(command) && command.args.includes("--fork")
-            ? forkFake.spawner.spawn(command)
-            : fake.spawner.spawn(command),
-        );
+  const connector = fakePiConnector((options) =>
+    forkFake !== undefined && options.args.includes("--fork")
+      ? forkFake.connect(options)
+      : fake.connect(options),
+  );
   if (continuationRequests !== undefined) {
     return yield* PiAdapterV2Driver.create({
       instanceId: PI_INSTANCE_ID,
@@ -579,7 +531,7 @@ const makeAdapter = Effect.fnUntraced(function* (
       environment: [],
       config: { enabled: true, binaryPath: "pi", launchArgs, customModels: [] },
     }).pipe(
-      Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+      connector,
       Effect.provideService(HostProcess.Environment, {}),
       Effect.provideService(ProviderContinuationRequests.ProviderContinuationRequests, {
         ...continuationRequests,
@@ -591,7 +543,7 @@ const makeAdapter = Effect.fnUntraced(function* (
     instanceId: PI_INSTANCE_ID,
     settings: { enabled: true, binaryPath: "pi", launchArgs, customModels: [] },
     environment: {},
-  }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner));
+  }).pipe(connector);
 });
 
 const openRuntime = Effect.fnUntraced(function* (
@@ -2135,58 +2087,6 @@ describe("PiAdapterV2", () => {
     }).pipe(Effect.scoped, Effect.provide(layerTest)),
   );
 
-  it.effect.each(["session", "process"] as const)("cleans up detached work on Pi %s exit", (exit) =>
-    Effect.gen(function* () {
-      const fake = yield* makeFakePi;
-      const exited = yield* Deferred.make<ChildProcessSpawner.ExitCode>();
-      const scopeStopped = yield* Deferred.make<void>();
-      let processReleased = false;
-      const stopped: Array<{ unit: string; processReleased: boolean }> = [];
-      yield* Effect.gen(function* () {
-        yield* openRuntime({
-          ...fake,
-          spawner: ChildProcessSpawner.make((command) =>
-            Effect.acquireRelease(
-              fake.spawner
-                .spawn(command)
-                .pipe(
-                  Effect.map((child) =>
-                    ChildProcessSpawner.makeHandle({ ...child, exitCode: Deferred.await(exited) }),
-                  ),
-                ),
-              () =>
-                Effect.sync(() => {
-                  processReleased = true;
-                }),
-            ),
-          ),
-        });
-        assert.deepStrictEqual(stopped, []);
-        if (exit === "process") {
-          // Stdout stays open as it would for a child holding the inherited pipe.
-          yield* Deferred.succeed(exited, ChildProcessSpawner.ExitCode(19));
-          yield* Deferred.await(scopeStopped);
-          assert.isFalse(processReleased);
-        }
-      }).pipe(
-        Effect.scoped,
-        Effect.provideService(AgentScope, {
-          ...AgentScope.defaultValue(),
-          wrap: ({ command, args }) =>
-            Effect.succeed({ command, args, unit: "t3code-pi-test.scope" }),
-          stop: (unit) =>
-            Effect.sync(() => void stopped.push({ unit, processReleased })).pipe(
-              Effect.andThen(Deferred.succeed(scopeStopped, undefined)),
-              Effect.asVoid,
-            ),
-        }),
-      );
-      assert.deepStrictEqual(stopped, [
-        { unit: "t3code-pi-test.scope", processReleased: exit === "session" },
-      ]);
-    }).pipe(Effect.provide(layerTest)),
-  );
-
   it.effect("ends the session as stopped when Pi exits while no turn is running", () =>
     Effect.gen(function* () {
       const fake = yield* makeFakePi;
@@ -2488,24 +2388,24 @@ describe("PiAdapterV2", () => {
         // The transport fails stdin and events together; awaiting this orders registration after both.
         const transportDown = yield* Deferred.make<void>();
         let spawnCount = 0;
-        const fake = {
+        const fake: FakePi = {
           ...replacement,
-          spawner: ChildProcessSpawner.make((command) => {
+          connect: (options) => {
             spawnCount++;
-            if (spawnCount > 1) return replacement.spawner.spawn(command);
+            if (spawnCount > 1) return replacement.connect(options);
             // Exits at once so the transport is already down before registration runs.
-            return failed.spawner.spawn(command).pipe(
-              Effect.map((child) =>
-                ChildProcessSpawner.makeHandle({
-                  ...child,
-                  exitCode: Effect.succeed(ChildProcessSpawner.ExitCode(1)),
-                  stdin: child.stdin.pipe(
-                    Sink.ensuring(Deferred.succeed(transportDown, undefined)),
+            return failed
+              .connect(options)
+              .pipe(
+                Effect.tap((connection) =>
+                  connection.exited.pipe(
+                    Effect.ignore,
+                    Effect.andThen(Deferred.succeed(transportDown, undefined)),
+                    Effect.forkScoped,
                   ),
-                }),
-              ),
-            );
-          }),
+                ),
+              );
+          },
         };
         yield* failed.closeStdout;
         const { runtime, takeEvent } = yield* openRuntime(
@@ -3800,16 +3700,13 @@ describe("PiAdapterV2", () => {
           const tool = bridge.tools.find((tool) => tool.name === "mcp__t3-code__preview_snapshot")!;
           const result = yield* Effect.promise(() => tool.execute("screenshot", {}));
           assert.deepEqual(result.structuredContent, { content, structuredContent: metadata });
-          yield* fake.emit(
-            {
-              type: "tool_execution_end",
-              toolCallId: "screenshot",
-              toolName: tool.name,
-              result,
-              isError: false,
-            },
-            64 * 1024,
-          );
+          yield* fake.emit({
+            type: "tool_execution_end",
+            toolCallId: "screenshot",
+            toolName: tool.name,
+            result,
+            isError: false,
+          });
           yield* fake.emit({
             type: "tool_execution_end",
             toolCallId: "after-screenshot",
@@ -7711,202 +7608,5 @@ describe("PiAdapterV2", () => {
       const terminal = yield* takeEvent((event) => event.type === "turn.terminal");
       assert.isTrue(terminal.type === "turn.terminal" && terminal.status === "completed");
     }).pipe(Effect.scoped, Effect.provide(layerTest)),
-  );
-});
-
-describe("PiRpc framing", () => {
-  it.effect("reassembles records and warns when dropping oversized records", () => {
-    const warnings: Array<ReadonlyArray<unknown>> = [];
-    const warned = Deferred.makeUnsafe<void>();
-    const logCapture = Logger.make<unknown, void>(({ logLevel, message }) => {
-      if (logLevel === "Warn" && Array.isArray(message)) {
-        warnings.push(message);
-        Deferred.doneUnsafe(warned, Effect.void);
-      }
-    });
-    return Effect.gen(function* () {
-      const stdout = yield* Queue.unbounded<Uint8Array>();
-      const spawner = ChildProcessSpawner.make(() =>
-        Effect.succeed(
-          ChildProcessSpawner.makeHandle({
-            pid: ChildProcessSpawner.ProcessId(FAKE_PID),
-            exitCode: Effect.never,
-            isRunning: Effect.succeed(true),
-            kill: () => Effect.void,
-            unref: Effect.succeed(Effect.void),
-            stdin: Sink.drain,
-            stdout: Stream.fromQueue(stdout),
-            stderr: Stream.empty,
-            all: Stream.empty,
-            getInputFd: () => Sink.drain,
-            getOutputFd: () => Stream.empty,
-          }),
-        ),
-      );
-      const connection = yield* makePiRpcConnection({
-        command: "pi",
-        args: ["--mode", "rpc"],
-        cwd: undefined,
-        env: {},
-      }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner));
-
-      const push = (text: string) =>
-        Queue.offer(stdout, new TextEncoder().encode(text)).pipe(Effect.asVoid);
-      yield* push('{"type":"agent_');
-      yield* push('start"}\r\n{"type":"agent_settled"}\nnot json\n{"type":"queue_update"}\n');
-
-      const head = '{"type":"must_not_emit","text":"';
-      yield* push(head);
-      const chunk = new TextEncoder().encode("x".repeat(8 * 1024 * 1024));
-      for (let index = 0; index < 32; index++) yield* Queue.offer(stdout, chunk);
-      yield* Deferred.await(warned);
-      yield* push('"}\n{"type":"after_oversized"}\n');
-
-      const first = yield* Queue.take(connection.events);
-      assert.equal(first["type"], "agent_start");
-      const second = yield* Queue.take(connection.events);
-      assert.equal(second["type"], "agent_settled");
-      const third = yield* Queue.take(connection.events);
-      assert.equal(third["type"], "queue_update");
-      assert.equal((yield* Queue.take(connection.events))["type"], "after_oversized");
-      assert.lengthOf(warnings, 1);
-      const [text, annotations] = warnings[0] ?? [];
-      assert.equal(text, "Dropping oversized pi stdout record.");
-      assert.deepEqual(annotations, {
-        recordLength: head.length + 28 * chunk.length,
-        maxRecordLength: 232084864,
-      });
-    }).pipe(
-      Effect.scoped,
-      Effect.provide(
-        Layer.merge(NodeServices.layer, Logger.layer([logCapture], { mergeWithExisting: false })),
-      ),
-    );
-  });
-});
-
-describe("PiRpc early process exit", () => {
-  const makeHandle = (options: {
-    readonly exitCode: Effect.Effect<ChildProcessSpawner.ExitCode>;
-    readonly stderr: Stream.Stream<Uint8Array>;
-  }) =>
-    ChildProcessSpawner.makeHandle({
-      pid: ChildProcessSpawner.ProcessId(FAKE_PID),
-      exitCode: options.exitCode,
-      isRunning: Effect.succeed(true),
-      kill: () => Effect.void,
-      unref: Effect.succeed(Effect.void),
-      stdin: Sink.drain,
-      stdout: Stream.empty,
-      stderr: options.stderr,
-      all: Stream.empty,
-      getInputFd: () => Sink.drain,
-      getOutputFd: () => Stream.empty,
-    });
-
-  it.effect("reports a nonzero exit code instead of an unexplained stdout close", () =>
-    Effect.gen(function* () {
-      const secret = "API_KEY=super-secret\n";
-      const spawner = ChildProcessSpawner.make(() =>
-        Effect.succeed(
-          makeHandle({
-            exitCode: Effect.succeed(ChildProcessSpawner.ExitCode(1)),
-            stderr: Stream.fromIterable([new TextEncoder().encode(secret)]),
-          }),
-        ),
-      );
-      const connection = yield* makePiRpcConnection({
-        command: "pi",
-        args: ["--mode", "rpc"],
-        cwd: undefined,
-        env: {},
-      }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner));
-
-      const error = yield* Queue.take(connection.events).pipe(Effect.flip);
-      assert.equal(error._tag, "PiRpcError");
-      assert.equal(error.operation, "read");
-      assert.equal(error.detail, "pi process exited with code 1");
-      assert.isFalse((error.detail ?? "").includes("API_KEY"));
-      assert.isFalse((error.detail ?? "").includes("super-secret"));
-      assert.isFalse(error.message.includes("API_KEY"));
-      assert.isFalse(error.message.includes("super-secret"));
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
-  );
-});
-
-describe("PiRpc teardown", () => {
-  // Like pi, quits once stdin ends; it survives SIGTERM, so teardown's SIGKILL ends it otherwise.
-  const recordShutdownCues = `
-const fs = require("node:fs");
-const note = (cue) => fs.appendFileSync(process.argv[1], cue + "\\n");
-process.on("SIGTERM", () => note("SIGTERM"));
-process.stdin.on("end", () => note("stdin end")).resume();
-process.stdout.write('{"type":"ready"}\\n');
-`;
-
-  it.live.skipIf(HostProcess.Platform.defaultValue() === "win32")(
-    "signals pi before its stdin reaches EOF",
-    () =>
-      Effect.gen(function* () {
-        const fileSystem = yield* FileSystem.FileSystem;
-        const cuesPath = `${yield* fileSystem.makeTempDirectoryScoped()}/cues`;
-        yield* Effect.gen(function* () {
-          const connection = yield* makePiRpcConnection({
-            command: process.execPath,
-            args: ["-e", recordShutdownCues, cuesPath],
-            cwd: undefined,
-            env: {},
-          });
-          assert.equal((yield* Queue.take(connection.events))["type"], "ready");
-        }).pipe(Effect.scoped);
-
-        const cues = (yield* fileSystem.readFileString(cuesPath)).split("\n").filter(Boolean);
-        assert.deepEqual(cues, ["SIGTERM"]);
-      }).pipe(Effect.provide(NodeServices.layer)),
-  );
-
-  it.effect.skipIf(HostProcess.Platform.defaultValue() === "win32")(
-    "returns once the pi process group exits instead of waiting out the grace",
-    () =>
-      Effect.gen(function* () {
-        const realSpawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-        const childExit = yield* Deferred.make<
-          ChildProcessSpawner.ExitCode,
-          PlatformError.PlatformError
-        >();
-        const spawner = ChildProcessSpawner.make((command) =>
-          realSpawner
-            .spawn(command)
-            .pipe(
-              Effect.tap((handle) =>
-                handle.exitCode.pipe(Deferred.into(childExit), Effect.forkDetach),
-              ),
-            ),
-        );
-        const scope = yield* Scope.make();
-        const connection = yield* makePiRpcConnection({
-          command: process.execPath,
-          args: [
-            "-e",
-            'process.on("SIGTERM",()=>process.exit(0));process.stdin.resume();' +
-              'process.stdout.write(\'{"type":"ready"}\\n\');',
-          ],
-          cwd: undefined,
-          env: {},
-        }).pipe(
-          Scope.provide(scope),
-          Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
-        );
-        assert.equal((yield* Queue.take(connection.events))["type"], "ready");
-
-        const closing = yield* Scope.close(scope, Exit.void).pipe(Effect.forkChild);
-        yield* Deferred.await(childExit);
-        yield* TestClock.adjust(Duration.millis(999));
-        const closedBeforeGrace = closing.pollUnsafe() !== undefined;
-
-        yield* TestClock.adjust(Duration.seconds(1));
-        yield* Fiber.join(closing);
-        assert.isTrue(closedBeforeGrace);
-      }).pipe(Effect.provide(NodeServices.layer)),
   );
 });

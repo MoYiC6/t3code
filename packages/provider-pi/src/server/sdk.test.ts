@@ -12,7 +12,7 @@ import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 
 import { piRecordField, piRecordString, type PiRpcConnection } from "./rpc.ts";
-import { makePiConnection, piSdkVersion } from "./sdk.ts";
+import { PiConnector, piSdkVersion } from "./sdk.ts";
 
 const REPLY = "你好";
 const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
@@ -75,7 +75,6 @@ const isolatedPi = (withModel: boolean) =>
       );
     }
     return {
-      command: "pi",
       args: ["--mode", "rpc", "--no-session", "--offline", "--no-extensions"],
       cwd,
       env: { ...process.env, PI_CODING_AGENT_DIR: agentDir },
@@ -93,10 +92,10 @@ const takeUntil = (events: PiRpcConnection["events"], type: string) =>
     }
   });
 
-describe("makePiConnection over the SDK worker", () => {
+describe("PiConnector over the SDK worker", () => {
   it.live("runs a prompt to completion and answers queries", () =>
     Effect.gen(function* () {
-      const connection = yield* makePiConnection(yield* isolatedPi(true));
+      const connection = yield* (yield* PiConnector)(yield* isolatedPi(true));
 
       const state = yield* connection.request({ type: "get_state" });
       assert.strictEqual(piRecordString(piRecordField(state, "model"), "id"), "fake-model");
@@ -120,7 +119,7 @@ describe("makePiConnection over the SDK worker", () => {
 
   it.live("starts without a model and rejects prompts, as pi --mode rpc does", () =>
     Effect.gen(function* () {
-      const connection = yield* makePiConnection(yield* isolatedPi(false));
+      const connection = yield* (yield* PiConnector)(yield* isolatedPi(false));
       const state = yield* connection.request({ type: "get_state" });
       assert.strictEqual(piRecordString(piRecordField(state, "model"), "id"), "unknown");
       const prompt = yield* connection

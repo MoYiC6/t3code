@@ -19,6 +19,10 @@
       "types": "./src/server/usage.ts",
       "import": "./src/server/usage.ts"
     },
+    "./server/testkit": {
+      "types": "./src/server/piConnection.testkit.ts",
+      "import": "./src/server/piConnection.testkit.ts"
+    },
     "./server/sdkWorker": {
       "types": "./src/server/sdkWorker.ts",
       "import": "./src/server/sdkWorker.ts"

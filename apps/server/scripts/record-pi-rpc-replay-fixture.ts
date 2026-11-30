@@ -10,16 +10,16 @@ import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import { TestClock } from "effect/testing";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
 import {
-  makePiRecordingSpawner,
+  makePiRecordingConnector,
   PI_REPLAY_ANY,
   PI_RPC_REPLAY_PROTOCOL,
   PiOrchestratorReplayHarness,
 } from "../src/orchestration-v2/Adapters/PiAdapterV2.testkit.ts";
 import * as PiAdapterV2Testkit from "../src/orchestration-v2/Adapters/PiAdapterV2.testkit.ts";
 import { PI_PROVIDER } from "@t3tools/provider-pi/server";
+import { PiConnector, piSdkVersion } from "@t3tools/provider-pi/server/testkit";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import { provideDeterministicTestRuntime } from "../src/orchestration-v2/testkit/DeterministicRuntime.ts";
 import { ORCHESTRATOR_REPLAY_FIXTURES } from "../src/orchestration-v2/testkit/fixtures/index.ts";
@@ -52,7 +52,6 @@ if (fixture === undefined || variant === undefined) {
   throw new Error(`Pass --scenario with a fixture that registers Pi: ${names.join(", ")}`);
 }
 
-const piBinary = process.env.T3_PI_BIN ?? "pi";
 const [modelProvider, ...modelId] = variant.modelSelection.model.split("/");
 const launchArgs = `--provider ${modelProvider} --model ${modelId.join("/")} ${HERMETIC_LAUNCH_ARGS}`;
 const home = process.env.HOME ?? "";
@@ -186,15 +185,10 @@ const followWallClock = Effect.gen(function* () {
   }
 });
 
-const readPiVersion = Effect.gen(function* () {
-  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-  return (yield* spawner.string(ChildProcess.make(piBinary, ["--version"]))).trim();
-});
-
 const record = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const piVersion = yield* readPiVersion;
+  const piVersion = yield* piSdkVersion;
   const outputPath = readArgValue("--out") ?? (yield* path.fromFileUrl(variant.transcriptFile));
   const fixtureInput = fixture.buildInput();
   const workspace = yield* Effect.promise(() =>
@@ -221,12 +215,10 @@ const record = Effect.gen(function* () {
     scenario: fixture.name,
     entries: [],
   };
-  const layerRecordingSpawner = Layer.effect(
-    ChildProcessSpawner.ChildProcessSpawner,
-    Effect.map(Effect.service(ChildProcessSpawner.ChildProcessSpawner), (live) =>
-      makePiRecordingSpawner(live, entries),
-    ),
-  ).pipe(Layer.provide(NodeServices.layer));
+  const layerRecordingConnector = Layer.effect(
+    PiConnector,
+    Effect.map(Effect.service(PiConnector), (live) => makePiRecordingConnector(live, entries)),
+  );
 
   const materializeInput = materializeFixtureInput({
     scenario: fixture.name,
@@ -255,13 +247,12 @@ const record = Effect.gen(function* () {
         makeProviderAdapterRegistryLayer: () =>
           PiAdapterV2Testkit.layer({
             scenario: fixture.name,
-            binaryPath: piBinary,
             launchArgs,
             environment: [
               { name: "PI_CODING_AGENT_SESSION_DIR", value: sessionDir, sensitive: false },
               { name: "PI_SKIP_VERSION_CHECK", value: "1", sensitive: false },
             ],
-            spawner: layerRecordingSpawner,
+            connector: layerRecordingConnector,
           }),
       },
       continuationOptions,

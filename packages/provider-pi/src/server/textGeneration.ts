@@ -2,7 +2,6 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
-import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import { ProviderDriverKind, TextGenerationError } from "@t3tools/contracts";
 import { getModelSelectionStringOptionValue } from "@t3tools/shared/model";
@@ -15,11 +14,10 @@ import { parseGenericCliVersion } from "@t3tools/provider-core/server/snapshotPr
 import type { PiSettings } from "../settings.ts";
 
 import { piRecordField, piRecordString, resolvePiModelSlug } from "./rpc.ts";
-import { makePiConnection } from "./sdk.ts";
+import { PiConnector, piSdkVersion } from "./sdk.ts";
 import { buildPiRpcLaunch, resolvePiLaunchArgs } from "./mcpInjection.ts";
 import * as TextGenerationOperations from "@t3tools/provider-core/server/textGenerationOperations";
 import { isPiThinkingLevel } from "./modelCapabilities.ts";
-import { runPiVersionCommand } from "./status.ts";
 
 const PI_TIMEOUT_MS = 180_000;
 
@@ -39,21 +37,13 @@ export const makePiTextGeneration = Effect.fn("makePiTextGeneration")(function* 
   environment: NodeJS.ProcessEnv = process.env,
   compatibility: ProviderCompatibilityLookup = noCompatibilityPolicy,
 ) {
-  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-
+  const connectPi = yield* PiConnector;
   const runPiJson: TextGenerationOperations.Runner = Effect.fn("PiTextGeneration.runPiJson")(
     function* (request) {
       const { operation, cwd, prompt, modelSelection } = request;
       const thinking = getModelSelectionStringOptionValue(modelSelection, "thinking");
       if (thinking !== undefined && isPiThinkingLevel(thinking)) {
-        const output = yield* runPiVersionCommand(piSettings, environment, cwd).pipe(
-          Effect.timeoutOption(4_000),
-          Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
-        );
-        const version =
-          Option.isSome(output) && output.value.code === 0
-            ? parseGenericCliVersion(`${output.value.stdout}\n${output.value.stderr}`)
-            : null;
+        const version = parseGenericCliVersion(yield* piSdkVersion);
         const broken =
           version === null
             ? "T3 Code could not determine the Pi version. Update Pi and try again."
@@ -85,12 +75,11 @@ export const makePiTextGeneration = Effect.fn("makePiTextGeneration")(function* 
         // Background naming/content helpers must never mutate the workspace.
         disableTools: true,
       });
-      const connection = yield* makePiConnection({
-        command: piSettings.binaryPath || "pi",
+      const connection = yield* connectPi({
         args: launch.args,
         cwd,
         env: launch.env,
-      }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner));
+      });
 
       if (modelSelection.model !== "default") {
         // Reject unusable custom slugs; silently using Pi's default would misreport the requested model.

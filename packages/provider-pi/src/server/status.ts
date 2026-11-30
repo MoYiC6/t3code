@@ -7,7 +7,6 @@ import {
 } from "@t3tools/contracts";
 import type { PiSettings } from "../settings.ts";
 import { causeErrorTag } from "@t3tools/shared/observability";
-import { resolveSpawnCommand } from "@t3tools/shared/shell";
 import {
   brokenVersionDetail,
   noCompatibilityPolicy,
@@ -21,13 +20,10 @@ import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
-import * as Schema from "effect/Schema";
 import * as HttpClient from "effect/http/HttpClient";
-import * as ChildProcess from "effect/process/ChildProcess";
-import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import { buildPiRpcLaunch, resolvePiLaunchArgs } from "./mcpInjection.ts";
-import { makePiConnection, piSdkVersion, usesPiSdk } from "./sdk.ts";
+import { PiConnector, piSdkVersion } from "./sdk.ts";
 import {
   PiRpcError,
   PiRpcTimeoutError,
@@ -37,12 +33,9 @@ import {
 import * as ProviderLatestVersions from "@t3tools/provider-core/server/ProviderLatestVersions";
 import {
   buildServerProvider,
-  DEFAULT_TIMEOUT_MS,
-  isCommandMissingCause,
   parseCliVersionResult,
   providerModelsFromSettings,
   providerProbeEnvironment,
-  spawnAndCollect,
   type ServerProviderDraft,
 } from "@t3tools/provider-core/server/snapshotProbe";
 import {
@@ -63,13 +56,8 @@ const PI_PRESENTATION = {
   reportsContextWindow: true,
 } as const;
 
-const VERSION_PROBE_TIMEOUT_MS = 10_000;
 const PI_RPC_DISCOVERY_TIMEOUT_MS = 30_000;
 const PI_TEXT_GENERATION_DISCOVERY_TIMEOUT_MS = 5_000;
-
-const decodePiAuthCheck = Schema.decodeUnknownOption(
-  Schema.fromJsonString(Schema.Struct({ reason: Schema.optional(Schema.String) })),
-);
 
 const PI_DEFAULT_MODEL: ServerProviderModel = {
   slug: "default",
@@ -157,8 +145,7 @@ const makePiDiscoveryConnection = Effect.fnUntraced(function* (
     disableTools: textGenerationLaunch,
     shortLived: true,
   });
-  const connection = yield* makePiConnection({
-    command: piSettings.binaryPath || "pi",
+  const connection = yield* (yield* PiConnector)({
     args: launch.args,
     cwd,
     env: launch.env,
@@ -332,70 +319,9 @@ export const discoverPiCommandsForCwd = Effect.fn("discoverPiCommandsForCwd")(
   },
 );
 
-export const runPiVersionCommand = Effect.fn("PiProviderStatus.runPiVersionCommand")(function* (
-  piSettings: PiSettings,
-  environment: NodeJS.ProcessEnv,
-  cwd?: string,
-) {
-  const command = piSettings.binaryPath || "pi";
-  const spawnCommand = yield* resolveSpawnCommand(command, ["--version"], {
-    env: environment,
-  });
-  return yield* spawnAndCollect(
-    command,
-    ChildProcess.make(spawnCommand.command, spawnCommand.args, {
-      env: environment,
-      shell: spawnCommand.shell,
-      ...(cwd === undefined ? {} : { cwd }),
-    }),
-  );
-});
-
-/**
- * Explains why Pi's active model cannot start a turn. Asks `pi auth check` whether credentials
- * are missing, without refreshing or printing them. That command cannot see
- * extension providers or a runtime --api-key, so it only refines Pi's own unavailable verdict,
- * and is skipped when launch args supply the key.
- */
-const describeUnavailablePiModel = Effect.fn("PiProviderStatus.describeUnavailablePiModel")(
-  function* (
-    piSettings: PiSettings,
-    environment: NodeJS.ProcessEnv,
-    launchArgs: ReadonlyArray<string>,
-    model: { readonly provider: string; readonly id: string },
-  ) {
-    const label = `Pi default (${model.provider}/${model.id})`;
-    const unavailable = `${label} uses ${model.provider}, which has no available models in Pi. Choose another model, or check that provider's setup and the Pi launch arguments.`;
-    if (launchArgs.includes("--api-key")) {
-      return unavailable;
-    }
-    const command = piSettings.binaryPath || "pi";
-    const output = yield* resolveSpawnCommand(
-      command,
-      ["auth", "check", "--provider", model.provider, "--json", "--no-refresh"],
-      { env: environment },
-    ).pipe(
-      Effect.flatMap((spawnCommand) =>
-        spawnAndCollect(
-          command,
-          ChildProcess.make(spawnCommand.command, spawnCommand.args, {
-            env: environment,
-            shell: spawnCommand.shell,
-          }),
-        ),
-      ),
-      Effect.timeout(resolveProviderProbeTimeoutMs("pi", DEFAULT_TIMEOUT_MS, environment)),
-      Effect.option,
-    );
-    const missingCredentials = Option.exists(
-      Option.flatMap(output, (result) => decodePiAuthCheck(result.stdout)),
-      (check) => check.reason === "credentials_not_configured",
-    );
-    return missingCredentials
-      ? `${label} has no credentials configured for ${model.provider}. Choose another model, or run \`pi\` in a terminal and use /login or configure its API key.`
-      : unavailable;
-  },
-);
+/** Explains why Pi's active model cannot start a turn. */
+const describeUnavailablePiModel = (model: { readonly provider: string; readonly id: string }) =>
+  `Pi default (${model.provider}/${model.id}) uses ${model.provider}, which has no available models in Pi. Choose another model, or check that provider's setup and the Pi launch arguments.`;
 
 export const buildInitialPiProviderSnapshot = Effect.fn(
   "PiProviderStatus.buildInitialPiProviderSnapshot",
@@ -437,7 +363,7 @@ export const checkPiProviderStatus = Effect.fn("checkPiProviderStatus")(function
   environment: NodeJS.ProcessEnv = process.env,
   cwd?: string,
   compatibility: ProviderCompatibilityLookup = noCompatibilityPolicy,
-): Effect.fn.Return<ServerProviderDraft, never, ChildProcessSpawner.ChildProcessSpawner> {
+): Effect.fn.Return<ServerProviderDraft> {
   const checkedAt = DateTime.formatIso(yield* DateTime.now);
   const fallbackModels = piModelsFromSettings(piSettings.customModels);
 
@@ -458,70 +384,7 @@ export const checkPiProviderStatus = Effect.fn("checkPiProviderStatus")(function
   }
 
   const probeEnvironment = providerProbeEnvironment(environment);
-  // The SDK transport runs the bundled package, so a `pi` binary on PATH is irrelevant.
-  const versionResult = (yield* usesPiSdk)
-    ? Result.succeed(Option.some({ code: 0, stdout: yield* piSdkVersion, stderr: "" }))
-    : yield* runPiVersionCommand(piSettings, probeEnvironment).pipe(
-        Effect.timeoutOption(
-          resolveProviderProbeTimeoutMs("pi", VERSION_PROBE_TIMEOUT_MS, environment),
-        ),
-        Effect.result,
-      );
-
-  if (Result.isFailure(versionResult)) {
-    const error = versionResult.failure;
-    yield* Effect.logWarning("Pi CLI health check failed.", { errorTag: error._tag });
-    return buildServerProvider({
-      presentation: PI_PRESENTATION,
-      enabled: piSettings.enabled,
-      checkedAt,
-      models: fallbackModels,
-      probe: {
-        installed: !isCommandMissingCause(error),
-        version: null,
-        status: "error",
-        auth: { status: "unknown" },
-        message: isCommandMissingCause(error)
-          ? "Pi CLI (`pi`) is not installed or not on PATH. Install with `npm install -g --ignore-scripts @earendil-works/pi-coding-agent`."
-          : "Failed to execute Pi CLI health check.",
-      },
-    });
-  }
-
-  if (Option.isNone(versionResult.success)) {
-    return buildServerProvider({
-      presentation: PI_PRESENTATION,
-      enabled: piSettings.enabled,
-      checkedAt,
-      models: fallbackModels,
-      probe: {
-        installed: true,
-        version: null,
-        status: "error",
-        auth: { status: "unknown" },
-        message: "Pi CLI is installed but timed out while running `pi --version`.",
-      },
-    });
-  }
-
-  const versionOutput = versionResult.success.value;
-  const version = parseCliVersionResult(versionOutput);
-  if (versionOutput.code !== 0) {
-    return buildServerProvider({
-      presentation: PI_PRESENTATION,
-      enabled: piSettings.enabled,
-      checkedAt,
-      models: fallbackModels,
-      probe: {
-        installed: true,
-        version,
-        status: "error",
-        auth: { status: "unknown" },
-        message: "Pi CLI is installed but failed to run.",
-      },
-    });
-  }
-
+  const version = parseCliVersionResult({ code: 0, stdout: yield* piSdkVersion, stderr: "" });
   if (version === null) {
     return buildServerProvider({
       presentation: PI_PRESENTATION,
@@ -635,12 +498,7 @@ export const checkPiProviderStatus = Effect.fn("checkPiProviderStatus")(function
     ? "Pi has no usable models. Run `pi` in a terminal and use /login, or configure an API key in ~/.pi/agent."
     : discovery.unavailableActiveModel === undefined
       ? undefined
-      : yield* describeUnavailablePiModel(
-          piSettings,
-          probeEnvironment,
-          resolvedLaunchArgs.args,
-          discovery.unavailableActiveModel,
-        );
+      : describeUnavailablePiModel(discovery.unavailableActiveModel);
   return {
     ...buildServerProvider({
       presentation: PI_PRESENTATION,

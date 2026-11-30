@@ -14,15 +14,12 @@ import * as Scope from "effect/Scope";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 
-import * as HostProcess from "@t3tools/shared/HostProcess";
-
 import {
-  makePiRpcConnection,
   PiRpcError,
   PiRpcTimeoutError,
+  type PiConnectionOptions,
   type PiRpcConnection,
   type PiRpcRecord,
-  type PiRpcSpawnOptions,
 } from "./rpc.ts";
 import {
   PI_SDK_WORKER_FATAL,
@@ -45,38 +42,19 @@ function piSdkWorkerUrl(): URL {
     : new URL("./pi-sdk-worker.mjs", import.meta.url);
 }
 
-/** Runs one Pi session through the SDK in a worker thread, speaking the same records as `pi --mode rpc`. */
-const makePiSdkConnection = Effect.fnUntraced(function* (options: PiRpcSpawnOptions) {
-  const scope = yield* Effect.scope;
-  const runFork = Effect.runForkWith(yield* Effect.context<never>());
-  const workerData: PiSdkWorkerData = {
-    args: options.args,
-    cwd: options.cwd ?? process.cwd(),
-  };
-  const worker = yield* Effect.try({
-    try: () =>
-      new NodeWorkerThreads.Worker(piSdkWorkerUrl(), {
-        name: "pi-sdk",
-        workerData,
-        // Each session keeps its own environment; extensions read Pi flags from argv.
-        env: options.env,
-        argv: [...options.args],
-        stdout: true,
-        stderr: true,
-      }),
-    catch: (cause) => new PiRpcError({ operation: "spawn", cause }),
-  });
-
+/**
+ * Routes Pi's records: responses settle their request by id, everything else is an event.
+ * Shared by the SDK worker and tests' in-memory Pi so both follow the same request rules.
+ */
+export const makePiRecordChannel = Effect.fnUntraced(function* (
+  post: (record: PiRpcRecord) => void,
+) {
   const pendingRequests = new Map<string, Deferred.Deferred<unknown, PiRpcError>>();
   const events = yield* Queue.unbounded<PiRpcRecord, PiRpcError>();
   const transportDown = yield* Deferred.make<never, PiRpcError>();
-  const exitDeferred = yield* Deferred.make<number, PiRpcError>();
   let nextRequestId = 0;
-  let fatalDetail: string | undefined;
-  let workerError: unknown;
-  let exited = false;
 
-  const failTransport = (error: PiRpcError) => {
+  const fail = (error: PiRpcError) => {
     if (!Deferred.doneUnsafe(transportDown, Exit.fail(error))) return;
     for (const [key, pending] of pendingRequests) {
       pendingRequests.delete(key);
@@ -85,11 +63,7 @@ const makePiSdkConnection = Effect.fnUntraced(function* (options: PiRpcSpawnOpti
     Queue.failCauseUnsafe(events, Cause.fail(error));
   };
 
-  const routeRecord = (record: PiRpcRecord) => {
-    if (record["type"] === PI_SDK_WORKER_FATAL) {
-      fatalDetail = typeof record["message"] === "string" ? record["message"] : undefined;
-      return;
-    }
+  const route = (record: PiRpcRecord) => {
     if (record["type"] === "response" && typeof record["id"] === "string") {
       const pending = pendingRequests.get(record["id"]);
       if (pending !== undefined) {
@@ -112,6 +86,73 @@ const makePiSdkConnection = Effect.fnUntraced(function* (options: PiRpcSpawnOpti
     Queue.offerUnsafe(events, record);
   };
 
+  const send = (record: PiRpcRecord): Effect.Effect<void, PiRpcError> =>
+    Effect.suspend(() => {
+      if (Deferred.isDoneUnsafe(transportDown)) return Deferred.await(transportDown);
+      post(record);
+      return Effect.void;
+    });
+
+  const request = Effect.fn("PiConnection.request")(function* (
+    record: PiRpcRecord,
+    timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS,
+  ): Effect.fn.Return<unknown, PiRpcError | PiRpcTimeoutError> {
+    const id = `t3-${nextRequestId++}`;
+    const deferred = yield* Deferred.make<unknown, PiRpcError>();
+    pendingRequests.set(id, deferred);
+    yield* send({ ...record, id }).pipe(
+      Effect.tapError(() => Effect.sync(() => pendingRequests.delete(id))),
+    );
+    return yield* Effect.raceFirst(Deferred.await(deferred), Deferred.await(transportDown)).pipe(
+      Effect.timeoutOrElse({
+        duration: Duration.millis(timeoutMs),
+        orElse: () =>
+          Effect.fail(
+            new PiRpcTimeoutError({
+              operation: String(record["type"] ?? "request"),
+              timeoutMs,
+            }),
+          ),
+      }),
+      Effect.onInterrupt(() => Effect.sync(() => pendingRequests.delete(id))),
+      Effect.onError(() => Effect.sync(() => pendingRequests.delete(id))),
+    );
+  });
+
+  return { send, request, events, route, fail };
+});
+
+/** Runs one Pi session through the SDK in a worker thread, speaking the same records as `pi --mode rpc`. */
+const makePiSdkConnection = Effect.fnUntraced(function* (options: PiConnectionOptions) {
+  const scope = yield* Effect.scope;
+  const runFork = Effect.runForkWith(yield* Effect.context<never>());
+  const workerData: PiSdkWorkerData = {
+    args: options.args,
+    cwd: options.cwd ?? process.cwd(),
+  };
+  const worker = yield* Effect.try({
+    try: () =>
+      new NodeWorkerThreads.Worker(piSdkWorkerUrl(), {
+        name: "pi-sdk",
+        workerData,
+        // Each session keeps its own environment; extensions read Pi flags from argv.
+        env: options.env,
+        argv: [...options.args],
+        stdout: true,
+        stderr: true,
+      }),
+    catch: (cause) => new PiRpcError({ operation: "spawn", cause }),
+  });
+
+  const channel = yield* makePiRecordChannel((record) =>
+    // oxlint-disable-next-line unicorn/require-post-message-target-origin -- Node workers do not accept a target origin.
+    worker.postMessage(encodeJson(record)),
+  );
+  const exitDeferred = yield* Deferred.make<number, PiRpcError>();
+  let fatalDetail: string | undefined;
+  let workerError: unknown;
+  let exited = false;
+
   worker.on("message", (message: unknown) => {
     if (typeof message !== "string") return;
     let record: unknown;
@@ -120,7 +161,12 @@ const makePiSdkConnection = Effect.fnUntraced(function* (options: PiRpcSpawnOpti
     } catch {
       return;
     }
-    if (Predicate.isObject(record)) routeRecord(record as PiRpcRecord);
+    if (!Predicate.isObject(record)) return;
+    if (record["type"] === PI_SDK_WORKER_FATAL) {
+      fatalDetail = typeof record["message"] === "string" ? record["message"] : undefined;
+      return;
+    }
+    channel.route(record as PiRpcRecord);
   });
   worker.on("error", (cause) => {
     workerError = cause;
@@ -128,7 +174,7 @@ const makePiSdkConnection = Effect.fnUntraced(function* (options: PiRpcSpawnOpti
   worker.on("exit", (code) => {
     exited = true;
     Deferred.doneUnsafe(exitDeferred, Exit.succeed(code));
-    failTransport(
+    channel.fail(
       new PiRpcError({
         operation: "read",
         detail: fatalDetail ?? `pi worker exited with code ${code}`,
@@ -156,64 +202,21 @@ const makePiSdkConnection = Effect.fnUntraced(function* (options: PiRpcSpawnOpti
 
   yield* Scope.addFinalizer(scope, terminateWorker.pipe(Effect.ignore, Effect.uninterruptible));
 
-  const send = (record: PiRpcRecord): Effect.Effect<void, PiRpcError> =>
-    Effect.suspend(() => {
-      if (Deferred.isDoneUnsafe(transportDown)) return Deferred.await(transportDown);
-      // oxlint-disable-next-line unicorn/require-post-message-target-origin -- Node workers do not accept a target origin.
-      worker.postMessage(encodeJson(record));
-      return Effect.void;
-    });
-
-  const request = Effect.fn("PiSdk.request")(function* (
-    record: PiRpcRecord,
-    timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS,
-  ): Effect.fn.Return<unknown, PiRpcError | PiRpcTimeoutError> {
-    const id = `t3-${nextRequestId++}`;
-    const deferred = yield* Deferred.make<unknown, PiRpcError>();
-    pendingRequests.set(id, deferred);
-    yield* send({ ...record, id }).pipe(
-      Effect.tapError(() => Effect.sync(() => pendingRequests.delete(id))),
-    );
-    return yield* Effect.raceFirst(Deferred.await(deferred), Deferred.await(transportDown)).pipe(
-      Effect.timeoutOrElse({
-        duration: Duration.millis(timeoutMs),
-        orElse: () =>
-          Effect.fail(
-            new PiRpcTimeoutError({
-              operation: String(record["type"] ?? "request"),
-              timeoutMs,
-            }),
-          ),
-      }),
-      Effect.onInterrupt(() => Effect.sync(() => pendingRequests.delete(id))),
-      Effect.onError(() => Effect.sync(() => pendingRequests.delete(id))),
-    );
-  });
-
   return {
-    send,
-    request,
-    events,
+    send: channel.send,
+    request: channel.request,
+    events: channel.events,
     exited: Deferred.await(exitDeferred),
     terminate: Effect.sync(() =>
-      failTransport(new PiRpcError({ operation: "terminate", detail: "pi session was stopped" })),
+      channel.fail(new PiRpcError({ operation: "terminate", detail: "pi session was stopped" })),
     ).pipe(Effect.andThen(terminateWorker), Effect.ignore, Effect.uninterruptible),
   } satisfies PiRpcConnection;
 });
 
-/** `T3_PI_TRANSPORT=rpc` in the server environment falls back to the `pi --mode rpc` child process. */
-const PiTransport = Context.Reference<"sdk" | "rpc">("@t3tools/provider-pi/PiTransport", {
-  defaultValue: () => (process.env["T3_PI_TRANSPORT"] === "rpc" ? "rpc" : "sdk"),
-});
-
-/** Single executables have no worker script beside them, so they keep the child process. */
-export const usesPiSdk = Effect.gen(function* () {
-  return (yield* PiTransport) === "sdk" && !(yield* HostProcess.IsExecutable);
-});
-
-export const makePiConnection = Effect.fnUntraced(function* (options: PiRpcSpawnOptions) {
-  return yield* (yield* usesPiSdk) ? makePiSdkConnection(options) : makePiRpcConnection(options);
-});
+/** Opens a Pi session. Factories read it once when built; tests replace it with an in-memory Pi. */
+export const PiConnector = Context.Reference<
+  (options: PiConnectionOptions) => Effect.Effect<PiRpcConnection, PiRpcError, Scope.Scope>
+>("@t3tools/provider-pi/PiConnector", { defaultValue: () => makePiSdkConnection });
 
 /** The pinned SDK version; read from its manifest because the exports map hides package.json. */
 export const piSdkVersion = Effect.sync(() => {
