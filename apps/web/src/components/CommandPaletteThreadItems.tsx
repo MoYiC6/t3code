@@ -24,7 +24,7 @@ import {
   deriveProviderInstanceEntries,
   type ProviderInstanceEntry,
 } from "../providerInstances";
-import { useDelegatedUnderParent, useVisibleThreadShells } from "../state/entities";
+import { useVisibleThreadShells } from "../state/entities";
 import {
   useEnvironmentProviders,
   useEnvironments,
@@ -122,7 +122,6 @@ function useThreadActionItems(input: {
   const messages = useMessages();
   const gt = useGT();
   const threads = useVisibleThreadShells();
-  const delegatedUnderParent = useDelegatedUnderParent();
   const { environments } = useEnvironments();
   const { projectEnvironmentLocationById } = useEnvironmentLookups();
   const providerEntryByEnvironmentAndInstanceId = useProviderEntryByEnvironmentAndInstanceId();
@@ -130,7 +129,6 @@ function useThreadActionItems(input: {
   return buildThreadActionItems(
     {
       threads,
-      delegatedUnderParent,
       ...(environments.length > 1
         ? {
             environmentLabelOf: (thread: (typeof threads)[number]) =>

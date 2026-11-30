@@ -44,12 +44,7 @@ import { deriveBottomControlInsets } from "../../lib/reserved-regions";
 import { scopedProjectKey, scopedThreadKey } from "../../lib/scopedEntities";
 import { useNativeLayoutMetrics } from "../../native/native-layout-metrics";
 import { T3KeyboardCommands } from "../../native/T3KeyboardCommands";
-import {
-  useDelegatedUnderParent,
-  useProjects,
-  useThreadShell,
-  useVisibleThreadShells,
-} from "../../state/entities";
+import { useProjects, useThreadShell, useVisibleThreadShells } from "../../state/entities";
 import { useThreadSearch } from "../../state/queries";
 import { requestThreadMessageJump } from "../threads/threadMessageJump";
 import { useCanShareWithGuest } from "../threads/useCanShareWithGuest";
@@ -229,7 +224,6 @@ export function CommandPalette(props: {
   const projects = useProjects();
   const sidebarOrderedProjects = useProjectsInSidebarOrder(projects);
   const threads = useVisibleThreadShells();
-  const delegatedUnderParent = useDelegatedUnderParent();
   const activeThreadRef = parseActiveThreadPath(props.pathname);
   const activeThread = useThreadShell(activeThreadRef);
   const visitThread = useAtomCommand(threadEnvironment.visit, { reportFailure: false });
@@ -406,15 +400,7 @@ export function CommandPalette(props: {
           }),
       }));
     const threadItems: CommandPaletteItem[] = threads
-      .filter(
-        (thread) =>
-          thread.archivedAt === null &&
-          !isShownUnderParent(
-            { environmentId: thread.environmentId, threadId: thread.id },
-            thread.lineage,
-            delegatedUnderParent,
-          ),
-      )
+      .filter((thread) => thread.archivedAt === null && !isShownUnderParent(thread.lineage))
       .map((thread) => {
         const project = projectByKey.get(scopedProjectKey(thread.environmentId, thread.projectId));
         const environment =
@@ -461,7 +447,6 @@ export function CommandPalette(props: {
     savedConnectionsById,
     selectDetail,
     threads,
-    delegatedUnderParent,
     gt,
   ]);
   const rankedMessageKeys = useMemo(() => {

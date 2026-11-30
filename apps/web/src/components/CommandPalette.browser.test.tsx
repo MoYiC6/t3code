@@ -1,4 +1,3 @@
-import { threadKey } from "@t3tools/client-runtime/state/entities";
 import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
@@ -16,7 +15,6 @@ const entities = vi.hoisted(() => ({
   projects: [] as ReadonlyArray<Project>,
   threads: [] as ReadonlyArray<Thread>,
   activeThread: undefined as Thread | undefined,
-  delegatedUnderParent: new Set<string>() as ReadonlySet<string>,
   handleNewThread: vi.fn(async () => undefined),
 }));
 vi.mock("../state/server", async (original) => {
@@ -48,7 +46,6 @@ vi.mock("../state/entities", async (original) => ({
   ...(await original<typeof import("../state/entities")>()),
   useProjects: () => entities.projects,
   useVisibleThreadShells: () => entities.threads,
-  useDelegatedUnderParent: () => entities.delegatedUnderParent,
 }));
 
 function setup(state: Partial<typeof entities> = {}) {
@@ -59,7 +56,6 @@ function setup(state: Partial<typeof entities> = {}) {
   entities.projects = state.projects ?? [];
   entities.threads = state.threads ?? [];
   entities.activeThread = state.activeThread;
-  entities.delegatedUnderParent = state.delegatedUnderParent ?? new Set();
   entities.handleNewThread.mockClear();
 }
 
@@ -183,13 +179,11 @@ describe("CommandPalette open intents", () => {
     await expect.element(input).toHaveValue("acme");
   });
 
-  it("opens a searched project's latest listed thread, not a newer subagent, delegated task, or parked thread", async () => {
+  it("opens a searched project's latest listed thread, not a newer side chat or parked thread", async () => {
     const environmentId = EnvironmentId.make("local");
     const projectId = ProjectId.make("acme");
     const parentId = ThreadId.make("parent");
-    const delegatedId = ThreadId.make("delegated");
     setup({
-      delegatedUnderParent: new Set([threadKey({ environmentId, threadId: delegatedId })]),
       projects: [
         {
           id: projectId,
@@ -211,21 +205,16 @@ describe("CommandPalette open intents", () => {
           latestUserMessageAt: "2026-03-02T00:00:00.000Z",
         }),
         makeThreadFixture({
-          id: ThreadId.make("subagent"),
+          id: ThreadId.make("side-chat"),
           environmentId,
           projectId,
           updatedAt: "2026-03-03T00:00:00.000Z",
           lineage: {
             rootThreadId: parentId,
             parentThreadId: parentId,
-            relationshipToParent: "subagent",
+            relationshipToParent: "fork",
+            sideChat: true,
           },
-        }),
-        makeThreadFixture({
-          id: delegatedId,
-          environmentId,
-          projectId,
-          latestUserMessageAt: "2026-03-04T00:00:00.000Z",
         }),
         makeThreadFixture({
           id: ThreadId.make("settled"),

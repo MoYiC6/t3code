@@ -99,11 +99,10 @@ describe("olderSettledCountKey", () => {
     );
   });
 
-  it("stays put for new threads and subagents", () => {
+  it("stays put for new threads", () => {
     const start = key(base);
     expect(key([...base, row("new", { createdDay: 70 })])).toBe(start);
     expect(key([...base, row("new-settled", { createdDay: 70, settledDay: 71 })])).toBe(start);
-    expect(key([...base, row("child", { createdDay: 5, subagent: true })])).toBe(start);
   });
 });
 

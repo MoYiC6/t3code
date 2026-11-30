@@ -21,7 +21,7 @@ const sidebarRowThreadKeyAtom = Atom.family((openThreadKey: string) =>
   }),
 );
 
-/** An open subagent, side chat or delegated task has no row; its listed ancestor's row is selected. */
+/** An open side chat has no row; its listed ancestor's row is selected. */
 export function useSidebarRowThreadKey(openThreadKey: string | null): string | null {
   return useAtomValue(
     openThreadKey === null ? NULL_ROW_KEY_ATOM : sidebarRowThreadKeyAtom(openThreadKey),
