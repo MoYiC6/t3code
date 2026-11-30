@@ -702,10 +702,8 @@ it("rebuilds the template from this checkout and sends a child T3's task prompt"
   const system = base.system.map((block) => String(block.text));
   assert.deepEqual(system.slice(0, 2), [
     "You are Claude Code.",
-    `Main prompt.\n - Primary working directory: /home/user/app\n\n${t3SystemAppend("claude-sonnet-5-5")}`,
+    `Main prompt.\n - Primary working directory: /home/user/app\n\n${t3SystemAppend()}`,
   ]);
-  // The eval offers the device tools, so Claude's append carries the device block.
-  assert.include(t3SystemAppend("claude-sonnet-5-5"), "## T3 Code devices");
   assert.equal(base.environment.cwd, "/home/user/app");
   assert.include(system[2], "model named Sonnet 5.5. The exact model ID is claude-sonnet-5-5.");
   const deferred = system[2]?.split("Load them first:\n")[1]?.split("\n\n")[0]?.split("\n") ?? [];
@@ -1765,7 +1763,6 @@ it.effect("fails preview calls with T3's errors when browser access is off or a 
         is_error: true,
         content: off,
       });
-    assert.notInclude(t3SystemAppend("claude-sonnet-5-5", true, false), "## T3 Code browser");
     const unsupported = "br-guard-preview-open-unsupported";
     assert.deepInclude(yield* answer(unsupported, "preview_open"), {
       is_error: true,
@@ -2858,7 +2855,7 @@ it.each([
   },
 );
 
-it("gives native children hook context while excluding the parent's T3 append and history", async () => {
+it("gives native children hook context while excluding the parent's T3 append and history", () => {
   const testCase = deviceCases().find((c) => c.id === "NAT-01")!;
   assert.isEmpty(testCase.setup.priorTurns ?? []);
   const child = buildBase(template, {
@@ -2866,11 +2863,8 @@ it("gives native children hook context while excluding the parent's T3 append an
     keepUserInstructions: false,
     nativeSubagent: true,
   });
-  assert.notInclude(
-    child.system.map((block) => block.text).join("\n"),
-    t3SystemAppend("claude-sonnet-5-5"),
-  );
-  const subagentContext = await t3SubagentContext("claude-sonnet-5-5");
+  assert.notInclude(child.system.map((block) => block.text).join("\n"), t3SystemAppend());
+  const subagentContext = t3SubagentContext;
   const messages = buildMessages(makeSample(testCase, { ...child, subagentContext }));
   const shown = messages
     .flatMap((message) => message.content)

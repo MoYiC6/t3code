@@ -169,36 +169,30 @@ it.effect("rebuilds prior device results with T3, whose sessions reach the measu
   }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
 );
 
-it.effect("gives a native subagent T3's SubagentStart context instead of T3's append", () =>
-  Effect.gen(function* () {
-    const subagentContext = yield* Effect.promise(() => t3SubagentContext(model));
-    const native = {
-      ...buildBase(capture, { model, keepUserInstructions: false, nativeSubagent: true }),
-      subagentContext,
-    };
-    const system = (blocks: typeof base.system) =>
-      blocks.map((block) => String(block.text)).join("");
-    assert.include(system(base.system), t3SystemAppend(model));
-    assert.notInclude(system(native.system), t3SystemAppend(model));
-    const testCase = deviceCase({ role: "native-subagent" });
-    const shown = (sample: typeof native) =>
-      buildMessages(makeSample(testCase, sample))[0]?.content.map((block) => String(block.text));
-    const reminders = shown(native)?.join("\n") ?? "";
-    // A ref without T3's hook gives the subagent nothing.
-    assert.equal(
-      reminders.includes("SubagentStart hook additional context"),
-      subagentContext !== "",
-    );
-    assert.include(reminders, subagentContext);
-    // Claude Code 2.1.310 records the hook's context after the task, and sends it that way.
-    const blocks = shown({ ...native, subagentContext: "## T3 Code devices" }) ?? [];
-    assert.equal(blocks.at(-2), testCase.prompt);
-    assert.equal(
-      blocks.at(-1),
-      "<system-reminder>\nSubagentStart hook additional context: ## T3 Code devices\n</system-reminder>",
-    );
-  }),
-);
+it("gives a native subagent T3's SubagentStart context instead of T3's append", () => {
+  const subagentContext = t3SubagentContext;
+  const native = {
+    ...buildBase(capture, { model, keepUserInstructions: false, nativeSubagent: true }),
+    subagentContext,
+  };
+  const system = (blocks: typeof base.system) => blocks.map((block) => String(block.text)).join("");
+  assert.include(system(base.system), t3SystemAppend());
+  assert.notInclude(system(native.system), t3SystemAppend());
+  const testCase = deviceCase({ role: "native-subagent" });
+  const shown = (sample: typeof native) =>
+    buildMessages(makeSample(testCase, sample))[0]?.content.map((block) => String(block.text));
+  const reminders = shown(native)?.join("\n") ?? "";
+  // A ref without T3's hook gives the subagent nothing.
+  assert.equal(reminders.includes("SubagentStart hook additional context"), subagentContext !== "");
+  assert.include(reminders, subagentContext);
+  // Claude Code 2.1.310 records the hook's context after the task, and sends it that way.
+  const blocks = shown({ ...native, subagentContext: "## T3 Code devices" }) ?? [];
+  assert.equal(blocks.at(-2), testCase.prompt);
+  assert.equal(
+    blocks.at(-1),
+    "<system-reminder>\nSubagentStart hook additional context: ## T3 Code devices\n</system-reminder>",
+  );
+});
 
 it.effect("tells the shell simulator the launchers T3 returned and agent-device's real CLI", () =>
   Effect.gen(function* () {
@@ -676,8 +670,6 @@ it.effect("denies every device tool with T3's own error when agent device access
         `${name}: ${result.text}`,
       );
     }
-    // T3 drops its device text for a thread without the capability, on refs that have it.
-    assert.notInclude(t3SystemAppend(model, false), "## T3 Code devices");
   }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
 );
 

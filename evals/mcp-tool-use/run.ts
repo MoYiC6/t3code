@@ -20,7 +20,6 @@ import {
   OrchestratorMcpTaskRole,
   PreviewAutomationError,
   PreviewAutomationUnavailableError,
-  ProviderInstanceId,
 } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
@@ -51,7 +50,7 @@ import {
 import { projectComposerContextForProvider } from "@t3tools/shared/composerContextReferences";
 import { THEME_GUIDE } from "@t3tools/shared/themeCss";
 import { formatThreadLink } from "@t3tools/shared/threadLinks";
-import { buildCodexAdditionalContext } from "../../apps/server/src/provider/CodexDeveloperInstructions.ts";
+import { PI_T3_SYSTEM_INSTRUCTIONS } from "../../packages/provider-pi/src/server/mcpExtensionSource.ts";
 import { PULL_REQUEST_LINKING_INSTRUCTIONS } from "@t3tools/provider-core/server/runtimeInstructions";
 import { makeSideChatContext } from "../../apps/server/src/orchestration-v2/ContextHandoffService.ts";
 import { withInlineContext } from "../../apps/server/src/orchestration-v2/ContextHandoffDelivery.ts";
@@ -81,10 +80,6 @@ import {
 import { ThemeToolkit } from "../../apps/server/src/mcp/toolkits/theme/tools.ts";
 import { ThreadToolkit } from "../../apps/server/src/mcp/toolkits/thread/tools.ts";
 import { WorktreeToolkit } from "../../apps/server/src/mcp/toolkits/worktree/tools.ts";
-import {
-  CLAUDE_PROVIDER,
-  makeClaudeQueryOptions,
-} from "../../apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.ts";
 import { proxyConfig } from "../shared/proxy.ts";
 import { changeRequestsCreatedBy } from "../../apps/server/src/orchestration-v2/PullRequestSyncReactor.ts";
 import { type BackgroundWait, makeBackgroundWait } from "./backgroundWait.ts";
@@ -601,87 +596,25 @@ const visibleT3Tools = (options: {
   );
 
 /**
- * T3's Claude Code options for an eval thread: its system prompt append and its hooks. `device` and
- * `browser` say whether the thread holds the `device` and `preview` capabilities, as agent device
- * and browser access decide.
+ * Text T3's Pi extension appends to the system prompt. Pi sends the same text whatever the
+ * thread's device, browser, or feedback access, and its delegated children get it too.
  */
-const claudeQueryOptions = (
-  model: Model,
-  device = true,
-  browser = true,
-  agentFeedback: Contracts.AgentFeedbackMode = "off",
-) => {
-  // Refs whose text follows a capability read its flag; older ones ignore it.
-  const input: Parameters<typeof makeClaudeQueryOptions>[0] & {
-    readonly deviceToolsAvailable?: boolean;
-    readonly browserToolsAvailable?: boolean;
-  } = {
-    modelSelection: { instanceId: ProviderInstanceId.make(CLAUDE_PROVIDER), model },
-    nativeThreadId: "mcp-tool-use-eval",
-    resume: false,
-    cwd: null,
-    mcpServers: { "t3-code": { type: "http", url: "http://127.0.0.1/mcp" } },
-    agentFeedback,
-    deviceToolsAvailable: device,
-    browserToolsAvailable: browser,
-  };
-  return makeClaudeQueryOptions(input);
-};
+export const t3SystemAppend = () => PI_T3_SYSTEM_INSTRUCTIONS;
 
-/** Text T3 appends to Claude Code's system prompt. Delegated children get the same text. */
-export const t3SystemAppend = (
-  model: Model,
-  device = true,
-  browser = true,
-  agentFeedback: Contracts.AgentFeedbackMode = "off",
-) => {
-  const { systemPrompt } = claudeQueryOptions(model, device, browser, agentFeedback);
-  if (isRecord(systemPrompt) && systemPrompt.type === "preset" && systemPrompt.append) {
-    return systemPrompt.append;
-  }
-  throw new Error("makeClaudeQueryOptions no longer appends T3 text to a preset prompt.");
-};
+/** Pi registers no subagent hook, so a native subagent gets no T3 context. */
+export const t3SubagentContext = "";
 
 /**
- * The context T3's SubagentStart hooks give a native subagent, which gets none of the append.
- * Empty when T3 registers no such hook.
- */
-export const t3SubagentContext = async (model: Model, device = true, browser = true) => {
-  const hooks = (claudeQueryOptions(model, device, browser).hooks?.SubagentStart ?? []).flatMap(
-    (m) => m.hooks,
-  );
-  const input = {
-    hook_event_name: "SubagentStart" as const,
-    session_id: "mcp-tool-use-eval",
-    transcript_path: "",
-    cwd: "",
-    agent_id: "mcp-tool-use-eval",
-    agent_type: "general-purpose",
-  };
-  const outputs = await Promise.all(
-    hooks.map((hook) => hook(input, undefined, { signal: AbortSignal.timeout(10_000) })),
-  );
-  return outputs
-    .flatMap((output) =>
-      "hookSpecificOutput" in output && output.hookSpecificOutput?.hookEventName === "SubagentStart"
-        ? [output.hookSpecificOutput.additionalContext ?? ""]
-        : [],
-    )
-    .filter(Boolean)
-    .join("\n\n");
-};
-
-/**
- * Size of the context T3 adds: the system text every Claude thread gets, and the tool
+ * Size of the context T3 adds: the system text every Pi thread gets, and the tool
  * descriptions and schemas (loaded on demand here, sent up front by harnesses without
  * deferred tools). Tokens are estimated at 4 characters each.
  */
-const t3ContextReport = (model: Model) => {
+const t3ContextReport = () => {
   const size = (chars: number) => `${chars} chars (~${Math.round(chars / 4)} tokens)`;
   const descriptions = t3Tools.reduce((sum, tool) => sum + valueText(tool.description).length, 0);
   const schemas = JSON.stringify(t3Tools).length;
   return [
-    `- T3 context: system text ${size((isCodex(model) ? JSON.stringify(buildCodexAdditionalContext({ model }, { browser: true, device: true })) : t3SystemAppend(model)).length)}`,
+    `- T3 context: system text ${size(t3SystemAppend().length)}`,
     `tool descriptions ${size(descriptions)}`,
     `full tool schemas ${size(schemas)} across ${t3Tools.length} tools.`,
   ].join(", ");
@@ -751,12 +684,7 @@ export const buildBase = (
     .toSorted()
     .join("\n");
   const { model } = options;
-  const append = options.nativeSubagent
-    ? ""
-    : forArm(
-        t3SystemAppend(model, options.deviceAccess, options.browserAccess, options.agentFeedback),
-        options.arm,
-      );
+  const append = options.nativeSubagent ? "" : forArm(t3SystemAppend(), options.arm);
   const modelLine = `You are powered by the model named ${MODELS[model]}. The exact model ID is ${model}.`;
   const joined = systemTexts.join("\n");
   // The capture's home directory names its user. Cases use `/home/user` paths instead.
@@ -862,17 +790,9 @@ const buildCodexBase = (
     if (item.role === "assistant") return [];
     return [JSON.parse(clean(JSON.stringify(item))) as Block];
   });
-  const context = buildCodexAdditionalContext(
-    {
-      model: options.model,
-      reasoningEffort: effort,
-      agentFeedback: options.agentFeedback ?? "off",
-    },
-    { browser: options.browserAccess ?? true, device: options.deviceAccess ?? true },
-  );
   input.push(
-    ...Object.entries(context).map(([key, entry]) =>
-      message(`<${key}>${forArm(entry.value, options.arm)}</${key}>`),
+    message(
+      `<t3_code_instructions>${forArm(t3SystemAppend(), options.arm)}</t3_code_instructions>`,
     ),
   );
   const nativeTools = input
@@ -3223,7 +3143,7 @@ const main = Effect.gen(function* () {
   });
   const flags = yield* decodeFlags({ template: "", ...values });
   if (flags.context) {
-    process.stdout.write(`${t3ContextReport(flags.model)}\n`);
+    process.stdout.write(`${t3ContextReport()}\n`);
     return;
   }
   if (flags["stop-on-regression"] && flags.baseline === undefined) {
@@ -3342,9 +3262,7 @@ const main = Effect.gen(function* () {
               arm: flags.arm,
             });
             return role === "native-subagent"
-              ? Effect.promise(() =>
-                  t3SubagentContext(flags.model, deviceAccess, browserAccess),
-                ).pipe(Effect.map((subagentContext): Base => ({ ...built, subagentContext })))
+              ? Effect.succeed<Base>({ ...built, subagentContext: t3SubagentContext })
               : Effect.succeed(built);
           }),
         );
@@ -3522,7 +3440,7 @@ const main = Effect.gen(function* () {
   const summary = summarize(
     rows,
     {
-      header: [header, t3ContextReport(flags.model), ...stopped].join("\n"),
+      header: [header, t3ContextReport(), ...stopped].join("\n"),
       shellModel: config.shellModel,
       model: config.model,
     },
